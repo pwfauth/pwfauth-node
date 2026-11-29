@@ -15,7 +15,9 @@ source=source.replace("url.replace(/\\/+$/, '') !== 'https://pwfauth.com'", "(ur
 writeFileSync(file,source);
 process.on('exit',()=>{ if(!directory.startsWith(join(tmpdir(),'pwfauth-regression-'))) throw Error('Unexpected test directory'); rmSync(directory,{recursive:true,force:true}); });
 const sdk=await import(pathToFileURL(join(directory,'src/index.js')));
-export const {CryptoEnvelope,PwfClient,PwfError,PwfHttpError,PwfSecurityError,PwfResponse,endsSession,PwfErrorCodes,VERSION}=sdk;
+export const {CryptoEnvelope,PwfClient,PwfError,PwfHttpError,PwfSecurityError,PwfHardwareIdError,PwfResponse,endsSession,PwfErrorCodes,VERSION}=sdk;
+// The copy's own hardware-id module, so a test can say what this PC answers (null: the real PC)
+export const {_setProbesForTests:setProbes}=await import(pathToFileURL(join(directory,'src/hardwareId.js')));
 export function signReply(req,request,status,body) {
     const hash=x=>createHash('sha256').update(x).digest('hex');
     const material=['PWF-REPLY-V1',req.headers['x-pwf-nonce'],req.method,req.url.split('?')[0],hash(request),String(status),hash(body)].join('\n');

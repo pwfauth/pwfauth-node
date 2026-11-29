@@ -5,13 +5,13 @@
 
 ## Bu güvenlik sürümünü hemen yükleyin
 
-1.2.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
+1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.3.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.2.0/pwfauth-1.2.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
 ```
 
-Paketin SHA-256 değeri: `67c2500e1c2f06e198a72613f48b6229e9450b287d6f324efe6ceffb35574418`
+Paketin SHA-256 değeri: `625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
 
 
 ## Sunucu kimlik doğrulama güncellemesi
@@ -154,7 +154,7 @@ Bu istemcinin henüz sarmalamadığı uç noktalara yine de erişilebilir: `post
 API'nin yalnızca "hayır" diyen bir cevabı, `success === false` ile çözülen (resolved) bir promise'tir. Yalnızca aktarım ve şifreleme sorunlarında promise reddedilir (reject):
 
 ```js
-import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfErrorCodes } from 'pwfauth';
+import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfHardwareIdError, PwfErrorCodes } from 'pwfauth';
 
 try {
     const res = await client.login(key);
@@ -166,6 +166,7 @@ try {
     if (e instanceof PwfSecurityError) console.error('Not the license server — never unlock on this.');
     if (e instanceof PwfHttpError)     console.error(`No usable reply (${e.status}): ${e.message}`);   // 401 = wrong app secret, 0 = no connection
     if (e instanceof PwfCryptoError)   console.error('Wrong app secret for this application.');
+    if (e instanceof PwfHardwareIdError) console.error('Windows gave no machine id, so the key cannot be bound to this PC');
 }
 ```
 
@@ -194,7 +195,9 @@ const client = new PwfClient({
 
 ## Donanım kimliği
 
-`getHardwareId()`, Windows'ta şifreleme altyapısının MachineGuid değerini, Linux'ta `/etc/machine-id` dosyasını, macOS'ta ise platform UUID'sini okur; bunlar yoksa ana bilgisayar adını kullanır. Windows 11 24H2'de kaldırılan `wmic` aracını kullanmaz. Aynı makine bu istemcide, [.NET istemcisinde](https://www.nuget.org/packages/PWFAuth) ve [Python istemcisinde](https://pypi.org/project/pwfauth/) aynı HWID'yi üretir; böylece kullanıcı cihaz sınırına takılmadan bunlar arasında geçiş yapabilir
+`getHardwareId()`, Windows'ta şifreleme altyapısının MachineGuid değerini kayıt defterinin 64 bit görünümünden okur; böylece 32 bit ve 64 bit Node aynı kimliği alır. Sistem klasöründeki `reg.exe` dosyasını tam yoluyla çalıştırır, PATH'te veya çalışma klasöründe bulunan aynı adlı bir dosyayı asla kullanmaz; bir ilke `reg.exe`yi engellediğinde kayıt defterini PowerShell üzerinden okur. Windows 11 24H2'de kaldırılan `wmic` aracını kullanmaz. Linux `/etc/machine-id` değerini, macOS platform UUID'sini gönderir; makine kimliği olmayan bir Linux sistemi (bazı konteynerlerde olduğu gibi) ana bilgisayar adını gönderir. Windows MachineGuid vermediğinde `login()`, `accountLogin()` ve `createTrial()`, başka bilgisayarların da paylaşabileceği uydurma bir kimlik göndermek yerine `PwfHardwareIdError` ile reddedilir. Aynı makine bu istemcide, [.NET istemcisinde](https://www.nuget.org/packages/PWFAuth) ve [Python istemcisinde](https://pypi.org/project/pwfauth/) aynı HWID'yi üretir; böylece kullanıcı cihaz sınırına takılmadan bunlar arasında geçiş yapabilir
+
+1.2.0'a kadar, 64 bit Windows üzerindeki 32 bit Node veya bir ilkenin `reg.exe`yi engellediği bilgisayarlar ana bilgisayar adını gönderiyordu. 1.3.0'dan itibaren istemci oturum açarken bu eski kimliği `hwid_prev` olarak birlikte gönderir; sunucu da hâlâ ona bağlı olan anahtarı, hesabı veya kullanılmış denemeyi bir kez yeni kimliğe taşır. Güncellemeyi yayımladığınızda müşterileriniz cihaz haklarını korur
 
 <a id="security"></a>
 ## Güvenlik

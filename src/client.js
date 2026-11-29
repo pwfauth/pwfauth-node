@@ -3,9 +3,9 @@ import { EventEmitter } from 'node:events';
 import { CryptoEnvelope } from './envelope.js';
 import { PwfError, PwfHttpError, PwfSecurityError } from './errors.js';
 import { endsSession, PwfErrorCodes } from './errorCodes.js';
-import { getHardwareId } from './hardwareId.js';
+import { getHardwareId, getPreviousHardwareId } from './hardwareId.js';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 const SNIPPET = 200;
 const TOO_MANY_REQUESTS = 429;
@@ -121,6 +121,8 @@ let deprecationWarned = false;
 export class PwfClient extends EventEmitter {
     #options;
     #crypto;
+    #hardwareId = null;
+    #ownHardwareId = false;
     #heartbeatTimer = null;
     #loop = null;          // the running loop's state; replaced on every start/stop
 
@@ -128,7 +130,8 @@ export class PwfClient extends EventEmitter {
      * @param {string|object} secretOrOptions The 64-char app secret, or an options object.
      * @param {string} [secretOrOptions.appSecret]
      * @param {string} [secretOrOptions.baseUrl='https://pwfauth.com']
-     * @param {string} [secretOrOptions.hardwareId]  Override the machine fingerprint.
+     * @param {string} [secretOrOptions.hardwareId]  Override the machine fingerprint. Without it
+     *        {@link getHardwareId} is read when a call first sends the id
      * @param {number} [secretOrOptions.timeoutMs=15000]
      * @param {number} [secretOrOptions.maxHeartbeatFailures=3] Beats in a row without an
      *        encrypted answer (no reply, or only a plain refusal) before NETWORK_LOST.
@@ -170,14 +173,46 @@ export class PwfClient extends EventEmitter {
 
         this.#crypto = new CryptoEnvelope(this.#options.appSecret, this.#options.maxClockDriftSeconds);
 
-        /** @type {string} */
-        this.hardwareId = this.#options.hardwareId || getHardwareId();
+        // Read on first use: a PC without a machine id throws PwfHardwareIdError from the first
+        // call that sends it, where the program already handles PwfError, and never from here
+        this.#hardwareId = this.#options.hardwareId || null;
+        this.#ownHardwareId = Boolean(this.#options.hardwareId);
         /** @type {string|null} */
         this.sessionId = null;
         /** @type {string|null} */
         this.licenseKey = null;
         /** Seconds between heartbeats, as the server says at login. @type {number} */
         this.heartbeatIntervalSeconds = 30;
+    }
+
+    /**
+     * This machine's id, which a sign-in binds the key or account to: the `hardwareId` option,
+     * else {@link getHardwareId}
+     * @type {string}
+     * @throws {PwfHardwareIdError} no id could be read from this machine
+     */
+    get hardwareId() {
+        if (this.#hardwareId === null) this.#hardwareId = getHardwareId();
+        return this.#hardwareId;
+    }
+
+    set hardwareId(value) {
+        this.#hardwareId = value || null;
+        this.#ownHardwareId = Boolean(value);
+    }
+
+    /**
+     * `hwid`, plus `hwid_prev` when 1.2.0 and older sent another id from this PC (see
+     * {@link getPreviousHardwareId}): the server then moves a key, an account or a trial bound
+     * to the old id to this one, once
+     */
+    #machine() {
+        const body = { hwid: this.hardwareId };
+        if (!this.#ownHardwareId) {
+            const prev = getPreviousHardwareId();
+            if (prev && prev !== body.hwid) body.hwid_prev = prev;
+        }
+        return body;
     }
 
     /** True while a session is open. */
@@ -197,14 +232,15 @@ export class PwfClient extends EventEmitter {
      *
      * Rejects with PwfSecurityError on an unencrypted "success" (not the license server),
      * PwfHttpError when there is no usable reply, PwfCryptoError when the reply fails
-     * verification (usually the wrong app secret).
+     * verification (usually the wrong app secret), PwfHardwareIdError when this machine has
+     * no id to bind the key to
      * @param {string} licenseKey e.g. XXXXX-XXXXX-XXXXX-XXXXX
      * @param {{signal?:AbortSignal}} [opts]
      */
     async login(licenseKey, opts = {}) {
         if (!licenseKey || !String(licenseKey).trim()) throw new TypeError('License key is required.');
         const res = await this.postEnvelope('/api/auth/login.php',
-            { license_key: licenseKey, hwid: this.hardwareId }, opts);
+            { license_key: licenseKey, ...this.#machine() }, opts);
 
         if (res.success) {
             this.licenseKey = licenseKey;
@@ -428,8 +464,8 @@ export class PwfClient extends EventEmitter {
     // ─────────────── trials & self-service ───────────────
 
     /** Requests a free trial for this machine. */
-    createTrial(opts = {}) {
-        return this.postPlain('/api/auth/trial.php', { hwid: this.hardwareId }, opts);
+    async createTrial(opts = {}) {
+        return this.postPlain('/api/auth/trial.php', this.#machine(), opts);
     }
 
     /**
@@ -497,7 +533,7 @@ export class PwfClient extends EventEmitter {
     async accountLogin(username, password, opts = {}) {
         if (!username) throw new TypeError('Username is required.');
         const res = await this.postPlain('/api/auth/account-login.php',
-            { username, password, hwid: this.hardwareId }, opts);
+            { username, password, ...this.#machine() }, opts);
         if (res.success) {
             this.sessionId = res.data.session_id ?? null;
             this.licenseKey = res.data.license_key ?? null;

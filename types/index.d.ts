@@ -6,7 +6,7 @@ export interface PwfClientOptions {
     appSecret: string;
     /** @default 'https://pwfauth.com' */
     baseUrl?: string;
-    /** Override the machine fingerprint. Defaults to {@link getHardwareId}. */
+    /** Override the machine fingerprint. Defaults to {@link getHardwareId}, read when a call first sends the id */
     hardwareId?: string;
     /** @default 15000 */
     timeoutMs?: number;
@@ -79,6 +79,7 @@ export declare class PwfClient extends EventEmitter {
     constructor(secretOrOptions: string | PwfClientOptions);
 
     readonly isSignedIn: boolean;
+    /** This machine's id: the `hardwareId` option, else {@link getHardwareId}. Throws PwfHardwareIdError when none can be read */
     hardwareId: string;
     sessionId: string | null;
     licenseKey: string | null;
@@ -148,6 +149,8 @@ export declare class PwfHttpError extends PwfError {
 export declare class PwfCryptoError extends PwfError {}
 /** An encrypted endpoint answered with an unencrypted "success" — not the license server. */
 export declare class PwfSecurityError extends PwfError {}
+/** This machine has no id to bind a license to (Windows gave no MachineGuid): thrown by login, accountLogin, createTrial */
+export declare class PwfHardwareIdError extends PwfError {}
 
 /** This package's version, e.g. "1.1.0". */
 export declare const VERSION: string;
@@ -168,5 +171,11 @@ export declare const PwfErrorCodes: Readonly<{
 /** True when this code means the session is over and the app must sign the user out. */
 export declare function endsSession(errorCode: string | null | undefined): boolean;
 
-/** A stable per-machine identifier, matching the .NET client on the same machine. */
+/**
+ * A stable per-machine identifier, matching the .NET and Python clients on the same machine: the
+ * Windows MachineGuid (64-bit view), /etc/machine-id, the macOS platform UUID, or the host name of a
+ * Linux system without a machine id. Throws PwfHardwareIdError when there is none
+ */
 export declare function getHardwareId(): string;
+/** The id 1.2.0 and older sent from this machine when it differs from getHardwareId(), else null. Sent as hwid_prev at sign-in */
+export declare function getPreviousHardwareId(): string | null;

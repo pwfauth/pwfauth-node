@@ -5,13 +5,13 @@
 
 ## 立即安装此安全版本
 
-1.2.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
+1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.3.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.2.0/pwfauth-1.2.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
 ```
 
-包的 SHA-256：`67c2500e1c2f06e198a72613f48b6229e9450b287d6f324efe6ceffb35574418`
+包的 SHA-256：`625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
 
 
 ## 服务器认证更新
@@ -154,7 +154,7 @@ if (login.errorCode === PwfErrorCodes.HWID_MISMATCH || login.errorCode === PwfEr
 如果 API 只是简单地回答“不”，返回的是一个已 resolve 的 Promise，且 `success === false`。只有传输和加密问题才会 reject：
 
 ```js
-import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfErrorCodes } from 'pwfauth';
+import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfHardwareIdError, PwfErrorCodes } from 'pwfauth';
 
 try {
     const res = await client.login(key);
@@ -166,6 +166,7 @@ try {
     if (e instanceof PwfSecurityError) console.error('Not the license server — never unlock on this.');
     if (e instanceof PwfHttpError)     console.error(`No usable reply (${e.status}): ${e.message}`);   // 401 = wrong app secret, 0 = no connection
     if (e instanceof PwfCryptoError)   console.error('Wrong app secret for this application.');
+    if (e instanceof PwfHardwareIdError) console.error('Windows gave no machine id, so the key cannot be bound to this PC');
 }
 ```
 
@@ -194,7 +195,9 @@ const client = new PwfClient({
 
 ## 硬件 ID
 
-`getHardwareId()` 在 Windows 上读取加密子系统的 MachineGuid，在 Linux 上读取 `/etc/machine-id`，在 macOS 上读取平台 UUID，都不可用时回退到主机名。它不依赖 Windows 11 24H2 已移除的 `wmic`。同一台机器在本客户端、[.NET 客户端](https://www.nuget.org/packages/PWFAuth) 和 [Python 客户端](https://pypi.org/project/pwfauth/) 中生成的 HWID 完全相同，因此用户可以在它们之间切换，而不会触发设备数量限制
+`getHardwareId()` 在 Windows 上从注册表的 64 位视图读取加密子系统的 MachineGuid，因此 32 位和 64 位 Node 得到相同的 ID。它按完整路径运行系统文件夹中的 `reg.exe`，绝不使用在 PATH 或工作文件夹中找到的同名程序；当策略禁止 `reg.exe` 时，则通过 PowerShell 读取注册表。它不依赖 Windows 11 24H2 已移除的 `wmic`。Linux 发送 `/etc/machine-id`，macOS 发送平台 UUID；没有机器 ID 的 Linux 系统（例如某些容器）发送其主机名。当 Windows 无法提供 MachineGuid 时，`login()`、`accountLogin()` 和 `createTrial()` 会以 `PwfHardwareIdError` reject，而不是发送一个可能与其他电脑相同的伪造 ID。同一台机器在本客户端、[.NET 客户端](https://www.nuget.org/packages/PWFAuth) 和 [Python 客户端](https://pypi.org/project/pwfauth/) 中生成的 HWID 完全相同，因此用户可以在它们之间切换，而不会触发设备数量限制
+
+在 1.2.0 及更早版本中，64 位 Windows 上的 32 位 Node，或策略禁止 `reg.exe` 的电脑，发送的是主机名。从 1.3.0 起，客户端登录时会把这个旧 ID 作为 `hwid_prev` 一并发送，服务器会把仍绑定在旧 ID 上的密钥、账户或已使用的试用迁移到新 ID，且只迁移一次。发布更新后，客户仍保留原来的设备名额
 
 <a id="security"></a>
 ## 安全

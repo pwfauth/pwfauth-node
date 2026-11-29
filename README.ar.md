@@ -5,13 +5,13 @@
 
 ## ثبّت هذا الإصدار الأمني الآن
 
-لم يُنشر الإصدار 1.2.0 في سجل npm بعد، لذلك قد يثبّت الأمر `npm install pwfauth` الإصدار الأقدم. ثبّت الحزمة الرسمية من GitHub واحتفظ بملف القفل (lockfile) الذي يُنشأ أثناء التثبيت:
+يثبّت الإصدار 1.2.0 مفتاح التوقيع السابق للخادم، لذلك لا يستطيع التواصل مع الخادم الحالي: يفشل كل رد بالخطأ `PwfSecurityError` ("Missing or invalid server signature"). أما الإصدار 1.3.0 فيثبّت المفتاح الحالي، ويقرأ معرّف الجهاز نفسه على كل حاسوب يعمل بنظام Windows (التفاصيل أدناه في قسم معرّف الجهاز). لم يُنشر الإصدار 1.3.0 في سجل npm بعد، لذلك قد يثبّت الأمر `npm install pwfauth` إصداراً أقدم. ثبّت الحزمة الرسمية من GitHub واحتفظ بملف القفل (lockfile) الذي يُنشأ أثناء التثبيت:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.2.0/pwfauth-1.2.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
 ```
 
-بصمة الحزمة SHA-256: `67c2500e1c2f06e198a72613f48b6229e9450b287d6f324efe6ceffb35574418`
+بصمة الحزمة SHA-256: `625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
 
 
 ## تحديث مصادقة الخادم
@@ -154,7 +154,7 @@ if (login.errorCode === PwfErrorCodes.HWID_MISMATCH || login.errorCode === PwfEr
 جواب الواجهة البرمجية الذي يقول "لا" ببساطة هو وعد يُحَل (resolved promise) بقيمة `success === false`. لا يُرفض الوعد إلا عند مشكلات النقل والتشفير:
 
 ```js
-import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfErrorCodes } from 'pwfauth';
+import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfHardwareIdError, PwfErrorCodes } from 'pwfauth';
 
 try {
     const res = await client.login(key);
@@ -166,6 +166,7 @@ try {
     if (e instanceof PwfSecurityError) console.error('Not the license server — never unlock on this.');
     if (e instanceof PwfHttpError)     console.error(`No usable reply (${e.status}): ${e.message}`);   // 401 = wrong app secret, 0 = no connection
     if (e instanceof PwfCryptoError)   console.error('Wrong app secret for this application.');
+    if (e instanceof PwfHardwareIdError) console.error('Windows gave no machine id, so the key cannot be bound to this PC');
 }
 ```
 
@@ -194,7 +195,9 @@ const client = new PwfClient({
 
 ## معرّف الجهاز
 
-تقرأ الدالة `getHardwareId()` قيمة MachineGuid من إعدادات التشفير في Windows، أو الملف `/etc/machine-id` على Linux، أو معرّف UUID للمنصة على macOS، وتعود إلى اسم المضيف إذا تعذّر ذلك. لا تستخدم الأداة `wmic` التي أزالها Windows 11 24H2. يُنتج الجهاز نفسه معرّف HWID نفسه في هذا العميل وفي [عميل .NET](https://www.nuget.org/packages/PWFAuth) و[عميل Python](https://pypi.org/project/pwfauth/)، لذلك يستطيع المستخدم التنقل بينها دون أن يصطدم بحد الأجهزة
+تقرأ الدالة `getHardwareId()` قيمة MachineGuid من إعدادات التشفير في Windows عبر عرض 64 بت في سجل النظام، فتحصل نسخة Node بـ 32 بت على المعرّف نفسه الذي تحصل عليه نسخة 64 بت. وهي تشغّل `reg.exe` من مجلد النظام بمساره الكامل، ولا تستخدم أبداً برنامجاً بالاسم نفسه موجوداً في PATH أو في مجلد العمل، وتقرأ السجل عبر PowerShell إذا منعت سياسةٌ تشغيل `reg.exe`. لا تستخدم الأداة `wmic` التي أزالها Windows 11 24H2. ويرسل Linux قيمة `/etc/machine-id`، ويرسل macOS معرّف المنصة (UUID)، أما نظام Linux الذي لا يملك معرّف جهاز، كما في بعض الحاويات (containers)، فيرسل اسم المضيف. وعندما لا يعطي Windows قيمة MachineGuid، يُرفض وعد `login()` و`accountLogin()` و`createTrial()` بالخطأ `PwfHardwareIdError` بدلاً من إرسال معرّف مختلَق قد تشترك فيه أجهزة أخرى. يُنتج الجهاز نفسه معرّف HWID نفسه في هذا العميل وفي [عميل .NET](https://www.nuget.org/packages/PWFAuth) و[عميل Python](https://pypi.org/project/pwfauth/)، لذلك يستطيع المستخدم التنقل بينها دون أن يصطدم بحد الأجهزة
+
+حتى الإصدار 1.2.0 كانت نسخة Node بـ 32 بت على Windows بـ 64 بت، أو الحاسوب الذي تمنع فيه سياسةٌ تشغيل `reg.exe`، ترسل اسم المضيف. وبدءاً من الإصدار 1.3.0 يُرسَل هذا المعرّف القديم مع تسجيل الدخول باسم `hwid_prev`، فينقل الخادم المفتاح أو الحساب أو التجربة المستخدمة المرتبطة به إلى المعرّف الجديد مرة واحدة. وبذلك لا يخسر عملاؤك أي جهاز من حد الأجهزة عند نشر التحديث
 
 <a id="security"></a>
 ## الأمان

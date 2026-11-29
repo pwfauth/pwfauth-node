@@ -5,14 +5,17 @@
 
 ## Install this security release now
 
-npm registry publication of 1.2.0 is pending. A plain `npm install pwfauth` may still
-install the older release. Install the official GitHub package and keep the generated lockfile:
+1.2.0 pins the key the server signed with before and cannot talk to the current server:
+every reply fails with `PwfSecurityError` "Missing or invalid server signature". 1.3.0 pins
+the current key and reads the same machine id on every Windows PC (below, under Hardware ID).
+npm registry publication of 1.3.0 is pending. A plain `npm install pwfauth` may still install
+an older release. Install the official GitHub package and keep the generated lockfile:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.2.0/pwfauth-1.2.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
 ```
 
-Package SHA-256: `67c2500e1c2f06e198a72613f48b6229e9450b287d6f324efe6ceffb35574418`
+Package SHA-256: `625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
 
 
 ## Server authentication update
@@ -187,7 +190,7 @@ An API answer that simply says "no" is a resolved promise with `success === fals
 Only transport and crypto problems reject:
 
 ```js
-import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfErrorCodes } from 'pwfauth';
+import { PwfHttpError, PwfCryptoError, PwfSecurityError, PwfHardwareIdError, PwfErrorCodes } from 'pwfauth';
 
 try {
     const res = await client.login(key);
@@ -199,6 +202,7 @@ try {
     if (e instanceof PwfSecurityError) console.error('Not the license server — never unlock on this.');
     if (e instanceof PwfHttpError)     console.error(`No usable reply (${e.status}): ${e.message}`);   // 401 = wrong app secret, 0 = no connection
     if (e instanceof PwfCryptoError)   console.error('Wrong app secret for this application.');
+    if (e instanceof PwfHardwareIdError) console.error('Windows gave no machine id, so the key cannot be bound to this PC');
 }
 ```
 
@@ -227,12 +231,23 @@ const client = new PwfClient({
 
 ## Hardware ID
 
-`getHardwareId()` reads the Windows cryptography MachineGuid, `/etc/machine-id` on
-Linux, or the platform UUID on macOS, and falls back to the host name. It does not use
-`wmic`, which Windows 11 24H2 removed. The same machine produces the same HWID under
-this client, the [.NET client](https://www.nuget.org/packages/PWFAuth) and the
+`getHardwareId()` reads the Windows cryptography MachineGuid from the 64-bit view of the
+registry, so a 32-bit Node gets the same id as a 64-bit one. It runs `reg.exe` from the
+system folder by its full path, never one found on the PATH or in the working folder, and
+asks the registry through PowerShell when a policy blocks `reg.exe`. It does not use
+`wmic`, which Windows 11 24H2 removed. Linux sends `/etc/machine-id` and macOS its platform
+UUID; a Linux system without a machine id, as in some containers, sends its host name.
+When Windows gives no MachineGuid, `login()`, `accountLogin()` and `createTrial()` reject
+with `PwfHardwareIdError` rather than send a made-up id that other PCs could share. The
+same machine produces the same HWID under this client, the
+[.NET client](https://www.nuget.org/packages/PWFAuth) and the
 [Python client](https://pypi.org/project/pwfauth/), so a user can move between them
 without tripping the device limit
+
+Up to 1.2.0 a 32-bit Node on 64-bit Windows, or a PC where a policy blocks `reg.exe`, sent
+the host name. Since 1.3.0 that old id goes along as `hwid_prev` when the client signs in,
+and the server moves a key, an account or a used trial still bound to it to the new id,
+once. Your customers keep their device seat when you ship the update
 
 ## Security
 

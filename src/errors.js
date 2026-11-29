@@ -41,3 +41,16 @@ export class PwfSecurityError extends PwfError {
         this.name = 'PwfSecurityError';
     }
 }
+
+/**
+ * This machine has no id to bind a license to: Windows gave no MachineGuid, or a Linux or
+ * macOS system has neither a machine id nor a host name. Thrown by the first call that
+ * sends the id (login, accountLogin, createTrial ...) rather than sending a stand-in that
+ * other PCs could share. A program with an id of its own passes it as the `hardwareId` option
+ */
+export class PwfHardwareIdError extends PwfError {
+    constructor(message, options) {
+        super(message, options);
+        this.name = 'PwfHardwareIdError';
+    }
+}

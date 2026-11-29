@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0
+
+- **The current server signing key.** 1.2.0 pins the key the server signed with before and cannot talk to the
+  current server: every call fails with `PwfSecurityError` "Missing or invalid server signature". 1.3.0 pins the
+  current key, the one the .NET (1.5.0 and newer) and Python (1.3.0 and newer) clients pin. PWF-REPLY-V1 is unchanged
+- **One machine id on every Windows PC.** The id is the MachineGuid of the 64-bit registry view: `reg.exe` from the
+  system folder by its full path with `/reg:64`, and PowerShell's registry API when a policy blocks `reg.exe`. A
+  32-bit Node on 64-bit Windows now sends the same id as a 64-bit one and as the .NET and Python clients. Before, the
+  client ran `reg` found on the PATH or in the working folder: in a 32-bit process that reads the 32-bit view, where
+  MachineGuid is missing, so it sent the host name
+- **No stand-in.** When Windows gives no MachineGuid, `login()`, `accountLogin()` and `createTrial()` reject with
+  `PwfHardwareIdError` (a `PwfError`) instead of sending the host name, or `"unknown-host"` when even that failed,
+  which other PCs share. The constructor no longer reads the id: `hardwareId` is read on first use. Linux sends
+  `/etc/machine-id`, macOS its platform UUID (`/usr/sbin/ioreg` by its full path), and a Linux system without a
+  machine id (some containers) its host name
+- **Customers keep their seat.** When this PC sent another id under 1.2.0 or older, `login()`, `accountLogin()` and
+  `createTrial()` send it along as `hwid_prev`, and the server moves a key, an account or a used trial still bound to
+  it to the new id, once. `getPreviousHardwareId()` returns that old id (null when there is none). Nothing is sent
+  when you pass `hardwareId` yourself
+- `createTrial()` is now `async`, so a missing id rejects its promise like every other call
+
 ## 1.2.0
 
 - Pin the production HTTPS origin and independently verify every server response.
