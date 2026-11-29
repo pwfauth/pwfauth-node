@@ -39,8 +39,22 @@ export interface PwfLicense {
     /** `null` for lifetime keys. */
     daysRemaining: number | null;
     status?: string;
+    /** The Support ID of the key or account (8 digits), or null when the server does not send one */
+    supportId: string | null;
     /** True when the key never expires. */
     isLifetime: boolean;
+}
+
+/** An add-on the signed-in customer has: extra content unlocked with an add-on key. Check it by `code` */
+export interface PwfAddon {
+    readonly code: string;
+    readonly name: string;
+    /** True when it is for good */
+    readonly lifetime: boolean;
+    /** null when it is for good */
+    readonly expiresAt: Date | null;
+    /** null when it is for good */
+    readonly daysRemaining: number | null;
 }
 
 export interface SessionEndedEvent {
@@ -83,6 +97,10 @@ export declare class PwfClient extends EventEmitter {
     hardwareId: string;
     sessionId: string | null;
     licenseKey: string | null;
+    /** The Support ID of the signed-in key or account, such as "48271935", or null when signed out */
+    supportId: string | null;
+    /** The add-ons the signed-in customer has, from the sign-in reply, every heartbeat and redeemAddon(). Empty when signed out */
+    readonly addons: ReadonlyArray<PwfAddon>;
     heartbeatIntervalSeconds: number;
     /** How far this client shifts its clock to match the server (0 normally). */
     readonly clockOffsetSeconds: number;
@@ -90,6 +108,10 @@ export declare class PwfClient extends EventEmitter {
     on(event: 'sessionEnded', listener: (e: SessionEndedEvent) => void): this;
     once(event: 'sessionEnded', listener: (e: SessionEndedEvent) => void): this;
     off(event: 'sessionEnded', listener: (e: SessionEndedEvent) => void): this;
+    /** A heartbeat brought a different list of add-ons: the developer gave or took one in the panel, or one ran out */
+    on(event: 'addonsChanged', listener: (addons: ReadonlyArray<PwfAddon>) => void): this;
+    once(event: 'addonsChanged', listener: (addons: ReadonlyArray<PwfAddon>) => void): this;
+    off(event: 'addonsChanged', listener: (addons: ReadonlyArray<PwfAddon>) => void): this;
 
     login(licenseKey: string, opts?: RequestOptions): Promise<PwfResponse>;
     checkKey(licenseKey: string, opts?: RequestOptions): Promise<PwfResponse>;
@@ -104,6 +126,23 @@ export declare class PwfClient extends EventEmitter {
     getSlides(opts?: RequestOptions): Promise<PwfResponse>;
     checkUpdate(currentVersion: string, channel?: string, opts?: RequestOptions): Promise<PwfResponse>;
     trackSocialClick(linkId: number, opts?: RequestOptions): Promise<PwfResponse>;
+
+    /** True when the signed-in customer has the add-on with this code now */
+    hasAddon(code: string): boolean;
+    /** Adds an add-on key on the signed-in session. Rejects with PwfRefusedError (ADDON_KEY_NOT_FOUND, ADDON_KEY_USED, ADDON_UNAVAILABLE) */
+    redeemAddon(addonKey: string, opts?: RequestOptions): Promise<PwfAddon>;
+    /** Asks the server for the add-ons the signed-in customer has and updates `addons` */
+    getAddons(opts?: RequestOptions): Promise<ReadonlyArray<PwfAddon>>;
+    /** A protected file (App settings → Files), its SHA-256 checked. Rejects with PwfRefusedError (NOT_FOUND, SESSION_EXPIRED, RATE_LIMITED) */
+    getResource(name: string, opts?: RequestOptions): Promise<Buffer>;
+    /** One user variable of the signed-in customer, or null when it was never set */
+    getVariable(name: string, opts?: RequestOptions): Promise<string | null>;
+    /** Stores one user variable (name up to 64 characters, value up to 4 KB) */
+    setVariable(name: string, value: string, opts?: RequestOptions): Promise<void>;
+    /** Removes one user variable. Resolves to true when there was one */
+    deleteVariable(name: string, opts?: RequestOptions): Promise<boolean>;
+    /** Every user variable of the signed-in customer, name to value */
+    getVariables(opts?: RequestOptions): Promise<Record<string, string>>;
 
     createTrial(opts?: RequestOptions): Promise<PwfResponse>;
     /**
@@ -151,6 +190,11 @@ export declare class PwfCryptoError extends PwfError {}
 export declare class PwfSecurityError extends PwfError {}
 /** This machine has no id to bind a license to (Windows gave no MachineGuid): thrown by login, accountLogin, createTrial */
 export declare class PwfHardwareIdError extends PwfError {}
+/** The license server refused a call that returns a value (variables, add-ons, protected files) */
+export declare class PwfRefusedError extends PwfError {
+    readonly errorCode: string;
+    readonly response: PwfResponse;
+}
 
 /** This package's version, e.g. "1.1.0". */
 export declare const VERSION: string;
@@ -165,6 +209,7 @@ export declare const PwfErrorCodes: Readonly<{
     KEY_NOT_ACTIVE: string; NO_HWID: string; RATE_LIMITED: string; SELF_RESET_DISABLED: string;
     KEY_REQUIRED: string; KEY_ALREADY_USED: string; KEY_IN_USE: string; KEY_REDEEMED: string;
     ALREADY_LIFETIME: string; USERNAME_EXISTS: string; CRYPTO_ERROR: string;
+    ADDON_KEY_NOT_FOUND: string; ADDON_KEY_USED: string; ADDON_UNAVAILABLE: string;
     NETWORK_LOST: string; CLOCK_SKEW: string;
 }>;
 

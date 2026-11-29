@@ -1,11 +1,12 @@
 import { newNonce, validateOrigin, validatePath, verifyReply } from './serverAuth.js';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { CryptoEnvelope } from './envelope.js';
-import { PwfError, PwfHttpError, PwfSecurityError } from './errors.js';
+import { PwfError, PwfHttpError, PwfRefusedError, PwfSecurityError } from './errors.js';
 import { endsSession, PwfErrorCodes } from './errorCodes.js';
 import { getHardwareId, getPreviousHardwareId } from './hardwareId.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 const SNIPPET = 200;
 const TOO_MANY_REQUESTS = 429;
@@ -13,6 +14,17 @@ const DEFAULT_RESET_REASON = 'Reset from app';
 const MAX_RESET_REASON = 255;
 const NETWORK_LOST_MESSAGE = 'Cannot reach the license server. Please check your connection and sign in again.';
 const CLOCK_SKEW_MESSAGE = "Cannot verify your license because this computer's date and time are wrong. Correct them and sign in again.";
+const NOT_SIGNED_IN = 'Not signed in: call login() or accountLogin() first';
+
+/** The license server's own name: the only one with a second name to fall back to */
+const PRIMARY_ORIGIN = 'https://pwfauth.com';
+// 1.4.0: the same license server under a second name, used only when pwfauth.com gives no reply at all (some
+// networks block the name: Etisalat in the UAE answers "no such domain"). Fixed here, never configurable; once it
+// answers, the client stays on it
+const BACKUP_ORIGIN = 'https://pwfauth.net';
+/** How long to wait before the second try of a request that got no reply (ms) */
+const RETRY_DELAY_MS = 300;
+const NO_ADDONS = Object.freeze([]);
 
 /**
  * One API reply. The API returns open-ended JSON (fields differ per endpoint and grow
@@ -64,7 +76,7 @@ export class PwfResponse {
      *
      * @returns {{licenseKey?:string, keyType?:string, duration?:number, hwid?:string,
      *            activatedAt:Date|null, expiresAt:Date|null, daysRemaining:number|null,
-     *            status?:string, isLifetime:boolean}|null}
+     *            status?:string, supportId:string|null, isLifetime:boolean}|null}
      */
     get license() {
         const u = this.data.user;
@@ -79,6 +91,7 @@ export class PwfResponse {
             expiresAt,
             daysRemaining: typeof u.days_remaining === 'number' ? u.days_remaining : null,
             status: u.status,
+            supportId: typeof u.support_id === 'string' && u.support_id ? u.support_id : null,
             isLifetime: expiresAt === null,
         };
     }
@@ -104,6 +117,60 @@ function isClockRefusal(reply) {
     return reply.errorCode === PwfErrorCodes.CRYPTO_ERROR && /expired/i.test(reply.message ?? '');
 }
 
+/**
+ * An add-on the signed-in customer has: extra content they unlocked with an add-on key, on
+ * top of their licence key or account (App settings → Add-ons in the panel). Check it by
+ * `code`, which never changes. `expiresAt` and `daysRemaining` are null when it is for good
+ * @typedef {{code:string, name:string, lifetime:boolean, expiresAt:Date|null, daysRemaining:number|null}} PwfAddon
+ */
+function addonFrom(value) {
+    if (!value || typeof value !== 'object' || typeof value.code !== 'string' || !value.code) return null;
+    const expiresAt = toDate(value.expires_at);
+    const lifetime = value.lifetime === true || expiresAt === null;
+    const days = value.days_remaining;
+    return Object.freeze({
+        code: value.code,
+        name: String(value.name || value.code),
+        lifetime,
+        expiresAt: lifetime ? null : expiresAt,
+        daysRemaining: lifetime || !Number.isInteger(days) ? null : days,
+    });
+}
+
+/** The `addons` list of a reply; empty when there is none (an older server, or a refusal) */
+function addonsFrom(value) {
+    return Array.isArray(value) ? Object.freeze(value.map(addonFrom).filter(Boolean)) : NO_ADDONS;
+}
+
+function sameAddons(a, b) {
+    const at = (x) => (x.expiresAt ? x.expiresAt.getTime() : null);
+    return a.length === b.length && a.every((x, i) => x.code === b[i].code && at(x) === at(b[i]));
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Why a request got no reply: 'timeout' (no answer in time), 'certificate' (TLS verification
+ * failed: a network that blocks the name may answer with its own certificate), 'reply'
+ * (something did answer, a redirect: never sent again) or 'connection' (refused, reset,
+ * dropped, name not found: worth one more try)
+ */
+function failureKind(cause, timedOut) {
+    if (timedOut) return 'timeout';
+    const inner = cause?.cause ?? cause;
+    const code = String(inner?.code ?? '');
+    if (/TIMEOUT|ETIMEDOUT/i.test(code)) return 'timeout';
+    if (/CERT|SELF_SIGNED|ALTNAME|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER|HOSTNAME_MISMATCH/i.test(code)) return 'certificate';
+    if (/redirect/i.test(String(inner?.message ?? ''))) return 'reply';
+    return 'connection';
+}
+
+function unreachable(cause, timedOut) {
+    return new PwfHttpError(0, timedOut
+        ? 'The license server did not respond in time.'
+        : `Cannot reach the license server: ${cause?.cause?.message ?? cause?.message ?? cause}`, '', { cause });
+}
+
 let deprecationWarned = false;
 
 /**
@@ -116,6 +183,9 @@ let deprecationWarned = false;
  * valid — ban, pause, expiry, HWID reset, revoke, maintenance, a password change on an
  * account, or a server that stopped answering. Sign the user out in that handler.
  *
+ * Emits `addonsChanged` with the new list when a heartbeat brings a different list of
+ * add-ons: the developer gave or took one in the panel, or one ran out
+ *
  * @extends EventEmitter
  */
 export class PwfClient extends EventEmitter {
@@ -123,6 +193,9 @@ export class PwfClient extends EventEmitter {
     #crypto;
     #hardwareId = null;
     #ownHardwareId = false;
+    #origin;               // the name that answers: baseUrl, or pwfauth.net
+    #answered = false;     // some reply has arrived in this client
+    #addons = NO_ADDONS;
     #heartbeatTimer = null;
     #loop = null;          // the running loop's state; replaced on every start/stop
 
@@ -161,6 +234,7 @@ export class PwfClient extends EventEmitter {
         this.#options.appSecret = String(this.#options.appSecret).trim();
         this.#options.baseUrl = String(this.#options.baseUrl).replace(/\/+$/, '');
         validateOrigin(this.#options.baseUrl);
+        this.#origin = this.#options.baseUrl;
         if (!(this.#options.maxHeartbeatFailures >= 1)) {
             throw new RangeError('maxHeartbeatFailures must be at least 1, otherwise an unreachable server leaves the app running forever.');
         }
@@ -181,6 +255,14 @@ export class PwfClient extends EventEmitter {
         this.sessionId = null;
         /** @type {string|null} */
         this.licenseKey = null;
+        /**
+         * The Support ID of the signed-in key or account, such as "48271935", or null when signed
+         * out. Show it in your program: customers give your support this number instead of their
+         * key, and you find the key or account by typing it in the panel's search. It can't sign in
+         * or redeem anything. Docs: https://pwfauth.com/docs?p=licences#support-id
+         * @type {string|null}
+         */
+        this.supportId = null;
         /** Seconds between heartbeats, as the server says at login. @type {number} */
         this.heartbeatIntervalSeconds = 30;
     }
@@ -246,8 +328,21 @@ export class PwfClient extends EventEmitter {
             this.licenseKey = licenseKey;
             this.sessionId = res.data.session_id ?? null;
             this.heartbeatIntervalSeconds = Math.max(5, Number(res.data.heartbeat_interval) || 30);
+            this.#openSession(res);
         }
         return res;
+    }
+
+    // The Support ID and the add-ons come with every sign-in reply
+    #openSession(res) {
+        this.supportId = res.license?.supportId ?? null;
+        this.#addons = addonsFrom(res.data.addons);
+    }
+
+    #forgetSession() {
+        this.sessionId = null;
+        this.supportId = null;
+        this.#addons = NO_ADDONS;
     }
 
     /**
@@ -377,8 +472,16 @@ export class PwfClient extends EventEmitter {
             this.#endSession(beat.errorCode, beat.message ?? 'Your session has ended.');
             return;
         }
-        // Success, or an unknown encrypted failure (transient): keep beating.
+        // Success, or an unknown encrypted failure (transient): keep beating. The next beat is
+        // set before any listener runs, so a listener that throws cannot stop the kill switch
         this.#scheduleBeat(loop);
+        if (beat.success && Array.isArray(beat.data.addons)) this.#takeAddons(addonsFrom(beat.data.addons));
+    }
+
+    #takeAddons(fresh) {
+        const old = this.#addons;
+        this.#addons = fresh;
+        if (!sameAddons(old, fresh)) this.emit('addonsChanged', fresh);
     }
 
     #endUnanswered(loop) {
@@ -393,7 +496,7 @@ export class PwfClient extends EventEmitter {
 
     #endSession(errorCode, message) {
         this.stopHeartbeat();
-        this.sessionId = null;
+        this.#forgetSession();
         this.emit('sessionEnded', { errorCode, message });
     }
 
@@ -412,7 +515,7 @@ export class PwfClient extends EventEmitter {
 
         const session = this.sessionId;
         const key = this.licenseKey ?? '';
-        this.sessionId = null;
+        this.#forgetSession();
 
         try {
             return await this.postEnvelope('/api/auth/logout.php',
@@ -437,6 +540,136 @@ export class PwfClient extends EventEmitter {
     /** The active announcement slides for this application. */
     getSlides(opts = {}) {
         return this.postEnvelope('/api/app/slides.php', { action: 'get_slides' }, opts);
+    }
+
+    // Add-ons
+
+    /**
+     * The add-ons the signed-in customer has (App settings → Add-ons in the panel), from the
+     * sign-in reply, every heartbeat and {@link redeemAddon}. Empty when signed out
+     * @type {ReadonlyArray<PwfAddon>}
+     */
+    get addons() { return this.#addons; }
+
+    /** True when the signed-in customer has the add-on with this code now, e.g. `hasAddon('night_city')` */
+    hasAddon(code) { return this.#addons.some((a) => a.code === code); }
+
+    /**
+     * Adds an add-on key on the session the customer is signed in with (a licence key or an
+     * account): the add-on is theirs at once, with the key's length or for good, and
+     * {@link addons} is updated. No second sign-in; an add-on key never signs in by itself. A
+     * second key of the same add-on adds its days on top. Resolves to the add-on the key
+     * unlocked. Rejects with PwfRefusedError when the server refuses (ADDON_KEY_NOT_FOUND,
+     * ADDON_KEY_USED, ADDON_UNAVAILABLE, SESSION_EXPIRED); its message is safe to show the
+     * customer. Docs: https://pwfauth.com/docs?p=applications#addons
+     * @param {string} addonKey
+     * @returns {Promise<PwfAddon>}
+     */
+    async redeemAddon(addonKey, opts = {}) {
+        if (!this.isSignedIn) throw new PwfError(NOT_SIGNED_IN);
+        if (typeof addonKey !== 'string' || !addonKey.trim()) throw new TypeError('An add-on key is required');
+        const r = await this.postEnvelope('/api/auth/redeem-addon.php',
+            { session_id: this.sessionId, addon_key: addonKey.trim() }, opts);
+        if (!r.success) throw new PwfRefusedError(r);
+        if (Array.isArray(r.data.addons)) this.#addons = addonsFrom(r.data.addons);
+        const added = addonFrom(r.data.addon);
+        if (!added) throw new PwfSecurityError('The reply did not name the add-on');
+        return added;
+    }
+
+    /**
+     * Asks the server for the add-ons the signed-in customer has and updates {@link addons}.
+     * Sign-in and every heartbeat bring the same list, so this is rarely needed
+     * @returns {Promise<ReadonlyArray<PwfAddon>>}
+     */
+    async getAddons(opts = {}) {
+        if (!this.isSignedIn) throw new PwfError(NOT_SIGNED_IN);
+        const r = await this.postEnvelope('/api/auth/addons.php', { session_id: this.sessionId }, opts);
+        if (!r.success) throw new PwfRefusedError(r);
+        this.#addons = addonsFrom(r.data.addons);
+        return this.#addons;
+    }
+
+    // Protected files
+
+    /**
+     * A protected file: a file your program needs, kept on the server and given only to a
+     * signed-in program (App settings → Files in the panel). Each customer's copy carries
+     * their own mark; the SHA-256 the server sends is checked. A file locked to an add-on
+     * goes only to customers who have it ({@link hasAddon}); for anyone else it does not
+     * exist (NOT_FOUND). Rejects with PwfRefusedError when the server refuses
+     * (SESSION_EXPIRED, NOT_FOUND, RATE_LIMITED) and PwfSecurityError when the bytes do not
+     * match their SHA-256
+     * @param {string} name
+     * @returns {Promise<Buffer>}
+     */
+    async getResource(name, opts = {}) {
+        if (!this.isSignedIn) throw new PwfError(NOT_SIGNED_IN);
+        if (typeof name !== 'string' || !name) throw new TypeError('A file name is required');
+        const r = await this.postEnvelope('/api/auth/resource.php', { session_id: this.sessionId, name }, opts);
+        if (!r.success) throw new PwfRefusedError(r);
+        const data = Buffer.from(typeof r.data.data === 'string' ? r.data.data : '', 'base64');
+        if (createHash('sha256').update(data).digest('hex') !== String(r.data.sha256 ?? '').toLowerCase()) {
+            throw new PwfSecurityError('The protected file does not match its SHA-256');
+        }
+        return data;
+    }
+
+    // User variables
+
+    /**
+     * One user variable of the signed-in customer: a value your program (or you, in the
+     * panel) stored on the server for this key or account. Null when it was never set.
+     * Rejects with PwfRefusedError when the server refuses (SESSION_EXPIRED, INVALID_NAME).
+     * Docs: https://pwfauth.com/docs?p=variables
+     * @param {string} name
+     * @returns {Promise<string|null>}
+     */
+    async getVariable(name, opts = {}) {
+        const r = await this.#variableCall('get', name, undefined, opts);
+        return typeof r.data.value === 'string' ? r.data.value : null;
+    }
+
+    /**
+     * Stores one user variable for the signed-in customer, making it or replacing its value.
+     * It follows the customer to a new PC and can be edited in the panel. Rejects with
+     * PwfRefusedError (INVALID_NAME, VALUE_TOO_LONG, TOO_MANY_VARS, SESSION_EXPIRED)
+     * @param {string} name letters, digits, '_', '.' or '-', up to 64 characters
+     * @param {string} value text, up to 4 KB; keep structured data as JSON
+     */
+    async setVariable(name, value, opts = {}) {
+        if (typeof value !== 'string') throw new TypeError('value must be a string');
+        await this.#variableCall('set', name, value, opts);
+    }
+
+    /**
+     * Removes one user variable of the signed-in customer. Resolves to true when there was one
+     * @param {string} name
+     */
+    async deleteVariable(name, opts = {}) {
+        return (await this.#variableCall('delete', name, undefined, opts)).data.deleted === true;
+    }
+
+    /**
+     * Every user variable of the signed-in customer, name to value
+     * @returns {Promise<Record<string, string>>}
+     */
+    async getVariables(opts = {}) {
+        const vars = (await this.#variableCall('list', undefined, undefined, opts)).data.vars;
+        return vars && typeof vars === 'object' && !Array.isArray(vars)
+            ? Object.fromEntries(Object.entries(vars).map(([k, v]) => [String(k), String(v)]))
+            : {};
+    }
+
+    async #variableCall(action, name, value, opts) {
+        if (!this.isSignedIn) throw new PwfError(NOT_SIGNED_IN);
+        if (name !== undefined && (typeof name !== 'string' || !name)) throw new TypeError('A variable name is required');
+        const body = { session_id: this.sessionId, action };
+        if (name !== undefined) body.name = name;
+        if (value !== undefined) body.value = value;
+        const r = await this.postEnvelope('/api/auth/var.php', body, opts);
+        if (!r.success) throw new PwfRefusedError(r);
+        return r;
     }
 
     /**
@@ -538,6 +771,7 @@ export class PwfClient extends EventEmitter {
             this.sessionId = res.data.session_id ?? null;
             this.licenseKey = res.data.license_key ?? null;
             this.heartbeatIntervalSeconds = Math.max(5, Number(res.data.heartbeat_interval) || 30);
+            this.#openSession(res);
         }
         return res;
     }
@@ -633,37 +867,73 @@ export class PwfClient extends EventEmitter {
     async #send(path, init, opts, requireEnvelope) {
         validatePath(path);
         const nonce = newNonce();
-        const controller = new AbortController();
-        let timedOut = false;
-        const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.#options.timeoutMs);
-        // Honour a caller's signal without losing our own timeout.
-        const onAbort = () => controller.abort();
-        opts.signal?.addEventListener('abort', onAbort, { once: true });
-
         const headers = { ...init.headers, 'X-PWF-Nonce': nonce };
         if (this.#options.userAgent) headers['User-Agent'] = this.#options.userAgent;
+        // Only the production name has a second one: a test or proxy origin never sends anything to pwfauth.net
+        const backup = this.#options.baseUrl === PRIMARY_ORIGIN ? BACKUP_ORIGIN : null;
 
+        let origin = this.#origin;
         let response;
-        let raw;
         let body;
-        try {
-            response = await this.#options.fetch(this.#options.baseUrl + path,
-                { ...init, headers, redirect: 'error', signal: controller.signal });
-            body = Buffer.from(await response.arrayBuffer());
-        } catch (cause) {
-            if (opts.signal?.aborted) throw cause;    // caller cancelled — surface as-is
-            const why = timedOut
-                ? 'The license server did not respond in time.'
-                : `Cannot reach the license server: ${cause?.cause?.message ?? cause?.message ?? cause}`;
-            throw new PwfHttpError(0, why, '', { cause });
-        } finally {
-            clearTimeout(timer);
-            opts.signal?.removeEventListener('abort', onAbort);
+        for (let attempt = 1; ; attempt++) {
+            const controller = new AbortController();
+            let timedOut = false;
+            const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.#options.timeoutMs);
+            // Honour a caller's signal without losing our own timeout
+            const onAbort = () => controller.abort();
+            opts.signal?.addEventListener('abort', onAbort, { once: true });
+            let next = null;
+            try {
+                try {
+                    response = await this.#options.fetch(origin + path,
+                        { ...init, headers, redirect: 'error', signal: controller.signal });
+                } catch (cause) {
+                    if (opts.signal?.aborted) throw cause;    // the caller cancelled: as it is
+                    const kind = failureKind(cause, timedOut);
+                    if (attempt === 1 && kind === 'connection') {
+                        // No reply at all, so the same request goes once more on a new connection: the
+                        // usual cause is a connection closed on the way (Windows error 10054). A reply,
+                        // even an error reply, and a timeout are never sent twice
+                        next = 'again';
+                    } else if (backup && attempt < 3 && origin !== backup
+                        && (kind === 'connection' || kind === 'certificate' || (kind === 'timeout' && !this.#answered))) {
+                        // Still no reply: it certainly never reached a server, or it timed out before this
+                        // client ever got a reply, so it goes to the backup name (same server, same key)
+                        next = 'backup';
+                    } else {
+                        throw unreachable(cause, timedOut);
+                    }
+                }
+                if (!next) {
+                    try {
+                        body = Buffer.from(await response.arrayBuffer());
+                    } catch (cause) {
+                        if (opts.signal?.aborted) throw cause;
+                        // The reply dropped while it was read: the server may have acted on it, so the
+                        // request is not sent again
+                        throw unreachable(cause, timedOut);
+                    }
+                }
+            } finally {
+                clearTimeout(timer);
+                opts.signal?.removeEventListener('abort', onAbort);
+            }
+            if (next === 'again') {
+                await sleep(RETRY_DELAY_MS);
+                continue;
+            }
+            if (next === 'backup') {
+                origin = backup;
+                continue;
+            }
+            break;
         }
 
         const status = response.status;
         verifyReply(nonce, init.method ?? 'GET', path, init.body, status, body, response.headers.get('X-PWF-Signature'));
-        raw = body.toString('utf8');
+        this.#answered = true;
+        this.#origin = origin;
+        const raw = body.toString('utf8');
 
         if (!raw || !raw.trim()) {
             throw new PwfHttpError(status, `License server returned HTTP ${status} with an empty body.`);

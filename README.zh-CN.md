@@ -5,13 +5,13 @@
 
 ## 立即安装此安全版本
 
-1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.3.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
+1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.4.0 补上了 Python 和 .NET 客户端已有的功能：在屏蔽该域名的网络上改用 `https://pwfauth.net`、Support ID、用户变量、附加内容和受保护的文件。1.4.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
 ```
 
-包的 SHA-256：`625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
+包的 SHA-256：`cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
 
 
 ## 服务器认证更新
@@ -32,6 +32,29 @@ npm install pwfauth
 需要 Node 18+。零依赖，完全基于运行时自带的 `fetch` 和 `crypto`，并附带 TypeScript 类型定义
 
 > **仅限服务器端使用。** 应用密钥绝不能出现在浏览器中。任何持有它的人都能以你的应用身份调用 API，所以不要把本包打包进前端代码。详见下文 [安全](#security)
+
+## 1.4.0 新特性
+
+1.4.0 让 Node 客户端与 Python 和 .NET 客户端保持一致
+
+当 pwfauth.com 完全没有回复时（例如在屏蔽该域名的网络上：阿联酋的 Etisalat 会回答“没有这个域名”），同一请求会通过 `https://pwfauth.net` 发往同一台服务器，之后客户端会一直使用它。只有确定从未到达服务器的请求，或在客户端收到任何回复之前就超时的请求，才会改走这个地址；任何回复（哪怕是错误回复）都不会重发。`baseUrl` 仍然只接受 `https://pwfauth.com`。在收到任何回复之前连接就断开的请求（Windows 错误 10054）会在 0.3 秒后再发送一次
+
+```js
+client.supportId;                                   // "48271935": customers give your support this number, not their key
+
+await client.setVariable('theme', 'dark');          // kept on the server for this customer, editable in the panel
+const theme = await client.getVariable('theme');    // null when it was never set
+const all   = await client.getVariables();          // { theme: 'dark' }
+await client.deleteVariable('theme');
+
+if (client.hasAddon('night_city')) loadNightCity(); // client.addons: code, name, lifetime, expiresAt, daysRemaining
+const added = await client.redeemAddon(addonKey);   // an add-on key, on the signed-in session
+client.on('addonsChanged', (addons) => refreshMenu(addons));
+
+const core = await client.getResource('core.bin');  // a protected file (a Buffer), SHA-256 checked
+```
+
+这些调用被拒绝时会以 `PwfRefusedError` reject：其中包含 `errorCode`（`ADDON_KEY_USED`、`NOT_FOUND`、`TOO_MANY_VARS` 等）、可以直接展示给客户的服务器消息，以及完整的 `response`
 
 ## 1.1.0 新特性
 

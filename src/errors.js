@@ -43,6 +43,22 @@ export class PwfSecurityError extends PwfError {
 }
 
 /**
+ * The license server answered, and refused: thrown by the calls that return a value
+ * instead of a PwfResponse (user variables, add-ons, protected files). `errorCode` is the
+ * server's code (SESSION_EXPIRED, INVALID_NAME, TOO_MANY_VARS, ADDON_KEY_USED, NOT_FOUND
+ * ...), the message is the server's sentence, safe to show the customer, and `response` is
+ * the whole reply
+ */
+export class PwfRefusedError extends PwfError {
+    constructor(response, options) {
+        super(response?.message || response?.errorCode || 'The license server refused the request', options);
+        this.name = 'PwfRefusedError';
+        this.response = response;
+        this.errorCode = response?.errorCode ?? '';
+    }
+}
+
+/**
  * This machine has no id to bind a license to: Windows gave no MachineGuid, or a Linux or
  * macOS system has neither a machine id nor a host name. Thrown by the first call that
  * sends the id (login, accountLogin, createTrial ...) rather than sending a stand-in that

@@ -43,6 +43,14 @@ export const PwfErrorCodes = Object.freeze({
     /** Account sign-up: the username is taken. */
     USERNAME_EXISTS: 'USERNAME_EXISTS',
 
+    // Add-ons (redeemAddon)
+    /** No such add-on key; it counts as a wrong key for the address */
+    ADDON_KEY_NOT_FOUND: 'ADDON_KEY_NOT_FOUND',
+    /** The add-on key was added already, by this customer or another one */
+    ADDON_KEY_USED: 'ADDON_KEY_USED',
+    /** The add-on was taken off sale; customers who have it keep it */
+    ADDON_UNAVAILABLE: 'ADDON_UNAVAILABLE',
+
     /** The server could not verify the request: the wrong app secret, or a clock far off. */
     CRYPTO_ERROR: 'CRYPTO_ERROR',
 

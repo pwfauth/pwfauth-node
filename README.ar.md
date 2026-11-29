@@ -5,13 +5,13 @@
 
 ## ثبّت هذا الإصدار الأمني الآن
 
-يثبّت الإصدار 1.2.0 مفتاح التوقيع السابق للخادم، لذلك لا يستطيع التواصل مع الخادم الحالي: يفشل كل رد بالخطأ `PwfSecurityError` ("Missing or invalid server signature"). أما الإصدار 1.3.0 فيثبّت المفتاح الحالي، ويقرأ معرّف الجهاز نفسه على كل حاسوب يعمل بنظام Windows (التفاصيل أدناه في قسم معرّف الجهاز). لم يُنشر الإصدار 1.3.0 في سجل npm بعد، لذلك قد يثبّت الأمر `npm install pwfauth` إصداراً أقدم. ثبّت الحزمة الرسمية من GitHub واحتفظ بملف القفل (lockfile) الذي يُنشأ أثناء التثبيت:
+يثبّت الإصدار 1.2.0 مفتاح التوقيع السابق للخادم، لذلك لا يستطيع التواصل مع الخادم الحالي: يفشل كل رد بالخطأ `PwfSecurityError` ("Missing or invalid server signature"). أما الإصدار 1.3.0 فيثبّت المفتاح الحالي، ويقرأ معرّف الجهاز نفسه على كل حاسوب يعمل بنظام Windows (التفاصيل أدناه في قسم معرّف الجهاز). ويضيف الإصدار 1.4.0 ما في عميلَي Python و.NET: العنوان `https://pwfauth.net` على الشبكات التي تحجب الاسم، ورقم الدعم (Support ID)، ومتغيرات المستخدم، والإضافات، والملفات المحمية. لم يُنشر الإصدار 1.4.0 في سجل npm بعد، لذلك قد يثبّت الأمر `npm install pwfauth` إصداراً أقدم. ثبّت الحزمة الرسمية من GitHub واحتفظ بملف القفل (lockfile) الذي يُنشأ أثناء التثبيت:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
 ```
 
-بصمة الحزمة SHA-256: `625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
+بصمة الحزمة SHA-256: `cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
 
 
 ## تحديث مصادقة الخادم
@@ -32,6 +32,29 @@ npm install pwfauth
 يتطلب Node 18 أو أحدث. لا يحتاج إلى أي اعتماديات، فهو مبني على `fetch` و`crypto` المدمجين في بيئة التشغيل، ويأتي مع تعريفات TypeScript
 
 > **للاستخدام على الخادم فقط.** يجب ألا يصل سر التطبيق إلى المتصفح أبداً. من يملكه يستطيع استدعاء الواجهة البرمجية باسم تطبيقك، لذلك لا تضمّن هذه الحزمة في كود الواجهة الأمامية. راجع قسم [الأمان](#security) أدناه
+
+## ما الجديد في الإصدار 1.4.0
+
+يجعل الإصدار 1.4.0 عميل Node في مستوى عميلَي Python و.NET
+
+عندما لا يصل أي رد من pwfauth.com، كما على الشبكات التي تحجب الاسم (تجيب شبكة اتصالات في الإمارات بأن النطاق غير موجود)، يُرسَل الطلب نفسه إلى الخادم نفسه عبر `https://pwfauth.net`، ويبقى العميل عليه بعد ذلك. ولا يذهب إليه إلا طلب لم يصل إلى أي خادم بالتأكيد، أو انتهت مهلته قبل أن يتلقى العميل أي رد؛ أما الرد، حتى رد الخطأ، فلا يُرسَل مرتين أبداً. وما زال `baseUrl` لا يقبل إلا `https://pwfauth.com`. والطلب الذي ينقطع اتصاله قبل وصول أي رد (خطأ Windows رقم 10054) يُرسَل مرة أخرى بعد 0.3 ثانية
+
+```js
+client.supportId;                                   // "48271935": customers give your support this number, not their key
+
+await client.setVariable('theme', 'dark');          // kept on the server for this customer, editable in the panel
+const theme = await client.getVariable('theme');    // null when it was never set
+const all   = await client.getVariables();          // { theme: 'dark' }
+await client.deleteVariable('theme');
+
+if (client.hasAddon('night_city')) loadNightCity(); // client.addons: code, name, lifetime, expiresAt, daysRemaining
+const added = await client.redeemAddon(addonKey);   // an add-on key, on the signed-in session
+client.on('addonsChanged', (addons) => refreshMenu(addons));
+
+const core = await client.getResource('core.bin');  // a protected file (a Buffer), SHA-256 checked
+```
+
+وعندما يرفض الخادم أحد هذه الاستدعاءات يُرفض الوعد بالخطأ `PwfRefusedError`، ويحمل `errorCode` (`ADDON_KEY_USED`، `NOT_FOUND`، `TOO_MANY_VARS` ...)، ورسالة الخادم التي يمكن عرضها على العميل، والرد كاملاً في `response`
 
 ## ما الجديد في الإصدار 1.1.0
 

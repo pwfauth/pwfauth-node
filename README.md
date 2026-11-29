@@ -8,14 +8,16 @@
 1.2.0 pins the key the server signed with before and cannot talk to the current server:
 every reply fails with `PwfSecurityError` "Missing or invalid server signature". 1.3.0 pins
 the current key and reads the same machine id on every Windows PC (below, under Hardware ID).
-npm registry publication of 1.3.0 is pending. A plain `npm install pwfauth` may still install
-an older release. Install the official GitHub package and keep the generated lockfile:
+1.4.0 adds what the Python and .NET clients have: `https://pwfauth.net` on networks that block
+the name, the Support ID, user variables, add-ons and protected files. npm registry publication
+of 1.4.0 is pending. A plain `npm install pwfauth` may still install an older release. Install
+the official GitHub package and keep the generated lockfile:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
 ```
 
-Package SHA-256: `625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
+Package SHA-256: `cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
 
 
 ## Server authentication update
@@ -53,6 +55,36 @@ Ships TypeScript definitions
 > **Server-side only.** The app secret must never reach a browser. Anyone holding it can
 > call the API as your application, so do not bundle this into front-end code. See
 > [Security](#security) below
+
+## What's new in 1.4.0
+
+1.4.0 brings the Node client level with the Python and .NET clients
+
+When pwfauth.com gives no reply at all, as on networks that block the name (Etisalat in the UAE
+answers "no such domain"), the same request goes to the same server as `https://pwfauth.net`,
+and the client stays on it. Only a request that certainly never reached a server, or timed out
+before the client ever got a reply, goes there: a reply, even an error reply, is never sent
+twice. `baseUrl` still accepts only `https://pwfauth.com`. A request whose connection closed
+before any reply (Windows error 10054) is sent once more, 0.3 s later
+
+```js
+client.supportId;                                   // "48271935": customers give your support this number, not their key
+
+await client.setVariable('theme', 'dark');          // kept on the server for this customer, editable in the panel
+const theme = await client.getVariable('theme');    // null when it was never set
+const all   = await client.getVariables();          // { theme: 'dark' }
+await client.deleteVariable('theme');
+
+if (client.hasAddon('night_city')) loadNightCity(); // client.addons: code, name, lifetime, expiresAt, daysRemaining
+const added = await client.redeemAddon(addonKey);   // an add-on key, on the signed-in session
+client.on('addonsChanged', (addons) => refreshMenu(addons));
+
+const core = await client.getResource('core.bin');  // a protected file (a Buffer), SHA-256 checked
+```
+
+A refusal from these calls rejects with `PwfRefusedError`: `errorCode` (`ADDON_KEY_USED`,
+`NOT_FOUND`, `TOO_MANY_VARS` ...), the server's message, safe to show the customer, and the
+whole `response`
 
 ## What's new in 1.1.0
 

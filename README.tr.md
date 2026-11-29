@@ -5,13 +5,13 @@
 
 ## Bu güvenlik sürümünü hemen yükleyin
 
-1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.3.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
+1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.4.0, Python ve .NET istemcilerinde olanları ekler: adı engelleyen ağlarda `https://pwfauth.net`, Support ID, kullanıcı değişkenleri, eklentiler ve korumalı dosyalar. 1.4.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.3.0/pwfauth-1.3.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
 ```
 
-Paketin SHA-256 değeri: `625b9cc2ae1f87e2bc04de82a842609a8ff9bea3b82900bae0b5d262d11c8eff`
+Paketin SHA-256 değeri: `cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
 
 
 ## Sunucu kimlik doğrulama güncellemesi
@@ -32,6 +32,29 @@ npm install pwfauth
 Node 18+ gerekir. Hiçbir bağımlılığı yoktur: çalışma ortamının kendi `fetch` ve `crypto` modülleri üzerine kuruludur. TypeScript tanımlarıyla birlikte gelir
 
 > **Yalnızca sunucu tarafında kullanın.** Uygulama gizli anahtarı asla bir tarayıcıya ulaşmamalıdır. Bu anahtara sahip olan herkes API'yi sizin uygulamanız adına çağırabilir; bu yüzden paketi ön yüz (front-end) koduna dahil etmeyin. Aşağıdaki [Güvenlik](#security) bölümüne bakın
+
+## 1.4.0 sürümündeki yenilikler
+
+1.4.0, Node istemcisini Python ve .NET istemcileriyle aynı seviyeye getirir
+
+pwfauth.com hiç yanıt vermediğinde (örneğin adı engelleyen ağlarda: BAE'deki Etisalat "böyle bir alan adı yok" der), aynı istek `https://pwfauth.net` üzerinden aynı sunucuya gider ve istemci bundan sonra onu kullanır. Yalnızca hiçbir sunucuya ulaşmadığı kesin olan veya istemci henüz hiç yanıt almadan zaman aşımına uğrayan istekler oraya gider; bir yanıt, hata yanıtı bile olsa, asla iki kez gönderilmez. `baseUrl` hâlâ yalnızca `https://pwfauth.com` kabul eder. Herhangi bir yanıt gelmeden bağlantısı kopan bir istek (Windows hatası 10054) 0,3 saniye sonra bir kez daha gönderilir
+
+```js
+client.supportId;                                   // "48271935": customers give your support this number, not their key
+
+await client.setVariable('theme', 'dark');          // kept on the server for this customer, editable in the panel
+const theme = await client.getVariable('theme');    // null when it was never set
+const all   = await client.getVariables();          // { theme: 'dark' }
+await client.deleteVariable('theme');
+
+if (client.hasAddon('night_city')) loadNightCity(); // client.addons: code, name, lifetime, expiresAt, daysRemaining
+const added = await client.redeemAddon(addonKey);   // an add-on key, on the signed-in session
+client.on('addonsChanged', (addons) => refreshMenu(addons));
+
+const core = await client.getResource('core.bin');  // a protected file (a Buffer), SHA-256 checked
+```
+
+Bu çağrılar reddedildiğinde `PwfRefusedError` ile reddedilir: `errorCode` (`ADDON_KEY_USED`, `NOT_FOUND`, `TOO_MANY_VARS` ...), müşteriye gösterilebilecek sunucu mesajı ve yanıtın tamamı (`response`)
 
 ## 1.1.0 sürümündeki yenilikler
 

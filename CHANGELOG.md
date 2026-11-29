@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.4.0
+
+Level with the Python (1.8.0) and .NET (1.10.0) clients
+
+- When pwfauth.com gives no reply at all (some networks block the name: Etisalat in the UAE answers "no such
+  domain"), the same request goes to the same server as `https://pwfauth.net`, and the client stays on it. Only a
+  request that certainly never reached a server (the name does not resolve, no connection, a certificate that is not
+  ours), or that timed out before this client ever got a reply, goes there; a reply, even an error reply, is never
+  sent to the other name. Both names are fixed in the library and `baseUrl` still accepts only `https://pwfauth.com`
+- A request that got no reply at all because its connection closed on the way (Windows error 10054) is sent once
+  more on a new connection, 0.3 s later. A reply, a reply that drops while it is read, a timeout and a certificate
+  that fails are never sent twice
+- `supportId`: the 8-digit Support ID of the signed-in key or account (`user.support_id` in the sign-in reply), null
+  after `logout()` or an ended session; `res.license.supportId` has it too. Docs:
+  https://pwfauth.com/docs?p=licences#support-id
+- User variables: `setVariable(name, value)`, `getVariable(name)` (null when never set), `getVariables()` and
+  `deleteVariable(name)`. Docs: https://pwfauth.com/docs?p=variables
+- Add-ons: `addons`, `hasAddon(code)`, `redeemAddon(key)`, `getAddons()` and the `addonsChanged` event from the
+  heartbeat. Refusals: `PwfErrorCodes.ADDON_KEY_NOT_FOUND`, `ADDON_KEY_USED`, `ADDON_UNAVAILABLE`. Docs:
+  https://pwfauth.com/docs?p=applications#addons
+- Protected files: `getResource(name)` resolves to a Buffer whose SHA-256 is checked
+- `PwfRefusedError` is what those calls reject with when the server refuses (`errorCode`, the message, `response`)
+- Same signing key as 1.3.0, and the TypeScript definitions cover all of it
+
 ## 1.3.0
 
 - **The current server signing key.** 1.2.0 pins the key the server signed with before and cannot talk to the
