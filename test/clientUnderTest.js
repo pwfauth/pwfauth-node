@@ -18,8 +18,18 @@ const sdk=await import(pathToFileURL(join(directory,'src/index.js')));
 export const {CryptoEnvelope,PwfClient,PwfError,PwfHttpError,PwfSecurityError,PwfHardwareIdError,PwfRefusedError,PwfResponse,endsSession,PwfErrorCodes,VERSION}=sdk;
 // The copy's own hardware-id module, so a test can say what this PC answers (null: the real PC)
 export const {_setProbesForTests:setProbes}=await import(pathToFileURL(join(directory,'src/hardwareId.js')));
-export function signReply(req,request,status,body) {
-    const hash=x=>createHash('sha256').update(x).digest('hex');
-    const material=['PWF-REPLY-V1',req.headers['x-pwf-nonce'],req.method,req.url.split('?')[0],hash(request),String(status),hash(body)].join('\n');
+// As the server signs: PWF-REPLY-V2 when the request asks for it (query string, Authorization, X-App-Secret), else V1
+// lie: what a proxy could try instead ('v1' for a V2 request, 'other_app', 'other_key', 'added_query')
+export function signReply(req,request,status,body,lie='') {
+    const hash=x=>createHash('sha256').update(x??'').digest('hex');
+    const q=req.url.indexOf('?');
+    const path=q<0?req.url:req.url.slice(0,q), query=q<0?'':req.url.slice(q+1);
+    let head=['PWF-REPLY-V1',req.headers['x-pwf-nonce'],req.method,path];
+    if(req.headers['x-pwf-reply-version']==='2'&&lie!=='v1'){
+        const auth=lie==='other_key'?'Bearer SOMEONE-ELSE':(req.headers.authorization??'');
+        const app=lie==='other_app'?'e'.repeat(64):(req.headers['x-app-secret']??'');
+        head=['PWF-REPLY-V2',req.headers['x-pwf-nonce'],req.method,path,hash(lie==='added_query'?'x=1':query),hash(auth),hash(app)];
+    }
+    const material=[...head,hash(request),String(status),hash(body)].join('\n');
     return sign('sha256',Buffer.from(material),keys.privateKey).toString('base64');
 }

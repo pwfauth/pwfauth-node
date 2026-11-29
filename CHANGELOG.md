@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+- **Signed replies, version 2 (PWF-REPLY-V2).** Every request sends `X-PWF-Reply-Version: 2`, and a reply only counts
+  when its signature also covers the query string, the `Authorization` header and the app secret that request carried.
+  A proxy that put another license key in `Authorization`, sent a plain call such as `accountLogin()` to another app
+  with that app's secret, or added a query string got a reply that 1.4.0 accepted: 1.5.0 rejects it with
+  `PwfSecurityError`. A reply signed the old way (PWF-REPLY-V1) is rejected too, so taking the version header away on
+  the way gets nothing past it
+- Same signing key, same API otherwise. pwfauth.com signs both versions, so 1.4.0 and older keep working
+
 ## 1.4.0
 
 Level with the Python (1.8.0) and .NET (1.10.0) clients

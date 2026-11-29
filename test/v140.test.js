@@ -17,7 +17,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A reply the license server would sign, for the request fetch was given */
 function signed(url, init, status, json) {
     const body = typeof json === 'string' ? json : JSON.stringify(json);
-    const req = { headers: { 'x-pwf-nonce': init.headers['X-PWF-Nonce'] }, method: init.method ?? 'GET', url: new URL(url).pathname };
+    const u = new URL(url);
+    const headers = Object.fromEntries(Object.entries(init.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const req = { headers, method: init.method ?? 'GET', url: u.pathname + u.search };
     return new Response(body, { status, headers: { 'Content-Type': 'application/json', 'X-PWF-Signature': signReply(req, init.body ?? '', status, body) } });
 }
 

@@ -5,18 +5,18 @@
 
 ## Bu güvenlik sürümünü hemen yükleyin
 
-1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.4.0, Python ve .NET istemcilerinde olanları ekler: adı engelleyen ağlarda `https://pwfauth.net`, Support ID, kullanıcı değişkenleri, eklentiler ve korumalı dosyalar. 1.4.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
+1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.4.0, Python ve .NET istemcilerinde olanları ekler: adı engelleyen ağlarda `https://pwfauth.net`, Support ID, kullanıcı değişkenleri, eklentiler ve korumalı dosyalar. 1.5.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular; bu sürüm sorgu dizesini, `Authorization` başlığını ve uygulama gizli anahtarını da kapsar. 1.5.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.0/pwfauth-1.5.0.tgz
 ```
 
-Paketin SHA-256 değeri: `cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
+Paketin SHA-256 değeri: `edcb9f3fb419015c9d419098a5660a005da6d9139e34db4ee2417fee7fd247a2`
 
 
 ## Sunucu kimlik doğrulama güncellemesi
 
-Hata ve saat düzeltme yanıtları dahil tüm yanıtlar, sabitlenmiş (pinned) PWFAuth açık anahtarıyla doğrulanan geçerli bir RSA-SHA256 imzası taşımalıdır. İmzalama için kullanılan özel anahtar sunucuda kalır. Uygulama gizli anahtarını (app secret) bilmek bu imzayı taklit etmeye yetmez. Her seferinde yeni üretilen rastgele bir nonce, her yanıtı kendi isteğine, metoduna, yoluna, HTTP durum koduna ve gövdenin birebir baytlarına bağlar (PWF-REPLY-V1). Sorgu dizeleri (query string) V1 imzalı yolunun parçası değildir; üretim ortamında HTTPS bunları aktarım sırasında korur
+Hata ve saat düzeltme yanıtları dahil tüm yanıtlar, sabitlenmiş (pinned) PWFAuth açık anahtarıyla doğrulanan geçerli bir RSA-SHA256 imzası taşımalıdır. İmzalama için kullanılan özel anahtar sunucuda kalır. Uygulama gizli anahtarını (app secret) bilmek bu imzayı taklit etmeye yetmez. Her seferinde yeni üretilen rastgele bir nonce, her yanıtı kendi isteğine, metoduna, yoluna, sorgu dizesine (query string), `Authorization` başlığına, uygulama gizli anahtarına, HTTP durum koduna ve gövdenin birebir baytlarına bağlar (PWF-REPLY-V2, 1.5.0 sürümünden beri). Lisans anahtarını değiştiren, isteği başka bir uygulamaya gönderen veya sorgu dizesi ekleyen bir proxy, SDK'nın reddettiği bir yanıt alır
 
 SDK yalnızca `https://pwfauth.com` adresini kabul eder. Varsayılan aktarım katmanı TLS sertifikalarını doğrular ve yönlendirmeleri reddeder. Eksik veya geçersiz imzalar, JSON ayrıştırma ya da zarfın şifresini çözme adımından önce güvenli biçimde başarısız olur (fail closed); imzasız proxy/CDN hataları güvenlik hatası sayılır. Eski imzasız protokole geri dönüş yoktur. İstemcilerden önce sunucuyu güncelleyin. Uygulamalar bir güvenlik veya aktarım hatasından sonra hiçbir işlevin kilidini açmamalıdır
 
@@ -32,6 +32,10 @@ npm install pwfauth
 Node 18+ gerekir. Hiçbir bağımlılığı yoktur: çalışma ortamının kendi `fetch` ve `crypto` modülleri üzerine kuruludur. TypeScript tanımlarıyla birlikte gelir
 
 > **Yalnızca sunucu tarafında kullanın.** Uygulama gizli anahtarı asla bir tarayıcıya ulaşmamalıdır. Bu anahtara sahip olan herkes API'yi sizin uygulamanız adına çağırabilir; bu yüzden paketi ön yüz (front-end) koduna dahil etmeyin. Aşağıdaki [Güvenlik](#security) bölümüne bakın
+
+## 1.5.0 sürümündeki yenilikler
+
+Her istek imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) ister ve bir yanıt ancak sunucunun imzası o isteğin taşıdığı sorgu dizesini, `Authorization` başlığını ve uygulama gizli anahtarını da kapsıyorsa kabul edilir. `Authorization` başlığına başka bir lisans anahtarı koyan, `accountLogin()` çağrısını o uygulamanın gizli anahtarıyla başka bir uygulamaya gönderen veya sorgu dizesi ekleyen bir proxy, istemcinin `PwfSecurityError` ile reddettiği bir yanıt alır; eski yöntemle (PWF-REPLY-V1) imzalanmış bir yanıt da reddedilir. API aynı kaldı ve pwfauth.com her iki sürümü de imzalar, bu yüzden eski sürümler çalışmaya devam eder
 
 ## 1.4.0 sürümündeki yenilikler
 

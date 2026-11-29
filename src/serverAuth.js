@@ -18,8 +18,16 @@ export function validateOrigin(url) {
 export function validatePath(path) {
     if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || /[\\#\r\n]/.test(path)) throw new PwfSecurityError('Invalid API path.');
 }
-export function verifyReply(nonce, method, path, request, status, body, signature) {
-    const hash = value => createHash('sha256').update(value).digest('hex');
-    const material = ['PWF-REPLY-V1', nonce, method, new URL(path, 'https://pwfauth.com').pathname, hash(request ?? ''), String(status), hash(body)].join('\n');
+// The text the server signs. PWF-REPLY-V2 (1.5.0) binds the query string of path, the Authorization header and the
+// app secret the request carried, each '' when it has none; version 1 builds PWF-REPLY-V1, the format up to 1.4.0
+export function replyMaterial(nonce, method, path, request, status, body, authorization = '', appSecret = '', version = 2) {
+    const hash = value => createHash('sha256').update(value ?? '').digest('hex');
+    const url = new URL(path, 'https://pwfauth.com');
+    const head = version === 1 ? ['PWF-REPLY-V1', nonce, method, url.pathname]
+        : ['PWF-REPLY-V2', nonce, method, url.pathname, hash(url.search.replace(/^\?/, '')), hash(authorization), hash(appSecret)];
+    return [...head, hash(request ?? ''), String(status), hash(body)].join('\n');
+}
+export function verifyReply(nonce, method, path, request, status, body, signature, authorization = '', appSecret = '', version = 2) {
+    const material = replyMaterial(nonce, method, path, request, status, body, authorization, appSecret, version);
     if (!signature || !/^[A-Za-z0-9+/]+={0,2}$/.test(signature) || !verify('sha256', Buffer.from(material), {key, padding: constants.RSA_PKCS1_PADDING}, Buffer.from(signature, 'base64'))) throw new PwfSecurityError('Missing or invalid server signature.');
 }

@@ -9,15 +9,16 @@
 every reply fails with `PwfSecurityError` "Missing or invalid server signature". 1.3.0 pins
 the current key and reads the same machine id on every Windows PC (below, under Hardware ID).
 1.4.0 adds what the Python and .NET clients have: `https://pwfauth.net` on networks that block
-the name, the Support ID, user variables, add-ons and protected files. npm registry publication
-of 1.4.0 is pending. A plain `npm install pwfauth` may still install an older release. Install
+the name, the Support ID, user variables, add-ons and protected files. 1.5.0 checks the second
+version of signed replies (PWF-REPLY-V2), which also covers the query string, the `Authorization`
+header and the app secret. npm registry publication of 1.5.0 is pending. A plain `npm install pwfauth` may still install an older release. Install
 the official GitHub package and keep the generated lockfile:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.0/pwfauth-1.5.0.tgz
 ```
 
-Package SHA-256: `cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
+Package SHA-256: `edcb9f3fb419015c9d419098a5660a005da6d9139e34db4ee2417fee7fd247a2`
 
 
 ## Server authentication update
@@ -26,8 +27,9 @@ All responses, including errors and clock-correction responses, must carry a val
 RSA-SHA256 signature from the pinned PWFAuth public key. The private signing key
 stays on the server. Knowing the application secret is not enough to forge this
 signature. A fresh random nonce binds each response to its request, method, path,
-HTTP status and exact body bytes (PWF-REPLY-V1). Query strings are not part of the
-V1 signed path; production HTTPS protects them in transit
+query string, `Authorization` header, app secret, HTTP status and exact body bytes
+(PWF-REPLY-V2, since 1.5.0). A proxy that swaps the license key, sends the request to
+another app or adds a query string gets a response the SDK refuses
 
 The SDK accepts only `https://pwfauth.com`. Its default transport validates TLS
 certificates and refuses redirects. Missing/invalid signatures fail closed before
@@ -55,6 +57,15 @@ Ships TypeScript definitions
 > **Server-side only.** The app secret must never reach a browser. Anyone holding it can
 > call the API as your application, so do not bundle this into front-end code. See
 > [Security](#security) below
+
+## What's new in 1.5.0
+
+Every request asks for the second version of signed replies (PWF-REPLY-V2), and a reply counts only
+when the server's signature also covers the query string, the `Authorization` header and the app
+secret that request carried. A proxy that puts another license key in `Authorization`, sends
+`accountLogin()` to another app with that app's secret, or adds a query string gets a reply the
+client refuses with `PwfSecurityError`, and so does a reply signed the old way (PWF-REPLY-V1).
+The API is the same, and pwfauth.com signs both versions, so older releases keep working
 
 ## What's new in 1.4.0
 

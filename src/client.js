@@ -6,7 +6,7 @@ import { PwfError, PwfHttpError, PwfRefusedError, PwfSecurityError } from './err
 import { endsSession, PwfErrorCodes } from './errorCodes.js';
 import { getHardwareId, getPreviousHardwareId } from './hardwareId.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 const SNIPPET = 200;
 const TOO_MANY_REQUESTS = 429;
@@ -867,7 +867,9 @@ export class PwfClient extends EventEmitter {
     async #send(path, init, opts, requireEnvelope) {
         validatePath(path);
         const nonce = newNonce();
-        const headers = { ...init.headers, 'X-PWF-Nonce': nonce };
+        // 1.5.0: PWF-REPLY-V2, the reply's signature also covers the query string, the Authorization header and the
+        // app secret this request carries
+        const headers = { ...init.headers, 'X-PWF-Nonce': nonce, 'X-PWF-Reply-Version': '2' };
         if (this.#options.userAgent) headers['User-Agent'] = this.#options.userAgent;
         // Only the production name has a second one: a test or proxy origin never sends anything to pwfauth.net
         const backup = this.#options.baseUrl === PRIMARY_ORIGIN ? BACKUP_ORIGIN : null;
@@ -930,7 +932,8 @@ export class PwfClient extends EventEmitter {
         }
 
         const status = response.status;
-        verifyReply(nonce, init.method ?? 'GET', path, init.body, status, body, response.headers.get('X-PWF-Signature'));
+        verifyReply(nonce, init.method ?? 'GET', path, init.body, status, body, response.headers.get('X-PWF-Signature'),
+            headers.Authorization ?? '', headers['X-App-Secret'] ?? '');
         this.#answered = true;
         this.#origin = origin;
         const raw = body.toString('utf8');

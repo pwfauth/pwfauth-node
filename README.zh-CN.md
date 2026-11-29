@@ -5,18 +5,18 @@
 
 ## 立即安装此安全版本
 
-1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.4.0 补上了 Python 和 .NET 客户端已有的功能：在屏蔽该域名的网络上改用 `https://pwfauth.net`、Support ID、用户变量、附加内容和受保护的文件。1.4.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
+1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.4.0 补上了 Python 和 .NET 客户端已有的功能：在屏蔽该域名的网络上改用 `https://pwfauth.net`、Support ID、用户变量、附加内容和受保护的文件。1.5.0 校验第二版签名回复（PWF-REPLY-V2），它还覆盖查询字符串、`Authorization` 请求头和应用密钥。1.5.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.4.0/pwfauth-1.4.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.0/pwfauth-1.5.0.tgz
 ```
 
-包的 SHA-256：`cd2823f308f9fa103dde0f8e5bfc5be4ef60ba11af7880b9a3ab5790ad84dcce`
+包的 SHA-256：`edcb9f3fb419015c9d419098a5660a005da6d9139e34db4ee2417fee7fd247a2`
 
 
 ## 服务器认证更新
 
-所有响应（包括错误响应和时钟校正响应）都必须带有与内置固定（pinned）的 PWFAuth 公钥相匹配的有效 RSA-SHA256 签名。签名私钥只保存在服务器上，仅知道应用密钥（app secret）不足以伪造该签名。每个响应都通过一个全新的随机 nonce 与其请求、方法、路径、HTTP 状态码以及响应体的确切字节绑定（PWF-REPLY-V1）。查询字符串不属于 V1 签名路径的一部分，生产环境中由 HTTPS 保障其传输安全
+所有响应（包括错误响应和时钟校正响应）都必须带有与内置固定（pinned）的 PWFAuth 公钥相匹配的有效 RSA-SHA256 签名。签名私钥只保存在服务器上，仅知道应用密钥（app secret）不足以伪造该签名。每个响应都通过一个全新的随机 nonce 与其请求、方法、路径、查询字符串、`Authorization` 请求头、应用密钥、HTTP 状态码以及响应体的确切字节绑定（PWF-REPLY-V2，自 1.5.0 起）。如果代理替换了许可证密钥、把请求发给另一个应用或加上了查询字符串，它得到的响应会被 SDK 拒绝
 
 SDK 只接受 `https://pwfauth.com`。默认传输层会校验 TLS 证书并拒绝重定向。签名缺失或无效时，会在解析 JSON 或解密信封之前直接失败（fail closed）；未签名的代理或 CDN 错误一律视为安全错误。不会回退到旧的未签名协议。请先更新服务器，再更新客户端。出现安全错误或传输错误后，应用绝不能解锁任何功能
 
@@ -32,6 +32,10 @@ npm install pwfauth
 需要 Node 18+。零依赖，完全基于运行时自带的 `fetch` 和 `crypto`，并附带 TypeScript 类型定义
 
 > **仅限服务器端使用。** 应用密钥绝不能出现在浏览器中。任何持有它的人都能以你的应用身份调用 API，所以不要把本包打包进前端代码。详见下文 [安全](#security)
+
+## 1.5.0 新特性
+
+每个请求都会要求第二版签名回复（PWF-REPLY-V2），只有当服务器的签名还覆盖了该请求携带的查询字符串、`Authorization` 请求头和应用密钥时，回复才会被接受。代理如果在 `Authorization` 中换上另一个许可证密钥、用另一个应用的密钥把 `accountLogin()` 发给那个应用，或者加上查询字符串，得到的回复都会被客户端以 `PwfSecurityError` 拒绝，用旧方式（PWF-REPLY-V1）签名的回复也一样。API 没有变化，pwfauth.com 两个版本都签名，所以旧版本仍可继续使用
 
 ## 1.4.0 新特性
 
