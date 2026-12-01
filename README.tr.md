@@ -5,13 +5,13 @@
 
 ## Bu güvenlik sürümünü hemen yükleyin
 
-1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.4.0, Python ve .NET istemcilerinde olanları ekler: adı engelleyen ağlarda `https://pwfauth.net`, Support ID, kullanıcı değişkenleri, eklentiler ve korumalı dosyalar. 1.5.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular; bu sürüm sorgu dizesini, `Authorization` başlığını ve uygulama gizli anahtarını da kapsar. 1.5.0 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
+1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.4.0, Python ve .NET istemcilerinde olanları ekler: adı engelleyen ağlarda `https://pwfauth.net`, Support ID, kullanıcı değişkenleri, eklentiler ve korumalı dosyalar. 1.5.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular; bu sürüm sorgu dizesini, `Authorization` başlığını ve uygulama gizli anahtarını da kapsar. 1.5.1, sunucunun gönderdiği her yanıttan büyük olan bir yanıtı reddeder ve tanımadığı bir heartbeat hatası artık oturumu açık tutmaz. 1.5.1 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.0/pwfauth-1.5.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.1/pwfauth-1.5.1.tgz
 ```
 
-Paketin SHA-256 değeri: `edcb9f3fb419015c9d419098a5660a005da6d9139e34db4ee2417fee7fd247a2`
+Paketin SHA-256 değeri: `49ef3a12cf71847ab0ae363c6264357d1d5628bc897f18d5b071fff8a83b34ff`
 
 
 ## Sunucu kimlik doğrulama güncellemesi
@@ -32,6 +32,10 @@ npm install pwfauth
 Node 18+ gerekir. Hiçbir bağımlılığı yoktur: çalışma ortamının kendi `fetch` ve `crypto` modülleri üzerine kuruludur. TypeScript tanımlarıyla birlikte gelir
 
 > **Yalnızca sunucu tarafında kullanın.** Uygulama gizli anahtarı asla bir tarayıcıya ulaşmamalıdır. Bu anahtara sahip olan herkes API'yi sizin uygulamanız adına çağırabilir; bu yüzden paketi ön yüz (front-end) koduna dahil etmeyin. Aşağıdaki [Güvenlik](#security) bölümüne bakın
+
+## 1.5.1 sürümündeki yenilikler
+
+4 MB'tan büyük bir yanıt `PwfSecurityError` ile reddedilir (dosyası yanıtın içinde gelen `getResource()` için sınır 24 MB): tek bir bayt okunmadan Content-Length değerinden ya da akış sınırı geçtiği anda. İmza gövdenin tamamını kapsadığı için ancak gövde geldikten sonra doğrulanabilir; bu yüzden yolda sahte bir yanıt önce belleği doldurabilirdi. Heartbeat artık yalnızca başarılı bir yanıtı cevap sayar: istemcinin tanımadığı şifreli bir hata cevapsız bir heartbeat sayılır ve art arda `maxHeartbeatFailures` kez olursa oturum `NETWORK_LOST` ile kapanır. API aynı kalır
 
 ## 1.5.0 sürümündeki yenilikler
 
@@ -100,8 +104,8 @@ client.startHeartbeat();                 // keeps the session alive AND enforces
 
 * Sunucu, heartbeat göndermeyi bırakan oturumu düşürür. Hiç heartbeat göndermeyen bir istemci bir şey kaybetmez ama iptal edildiğini de asla öğrenmez
 * Her heartbeat lisansı yeniden kontrol eder: yasaklama, duraklatma, süre dolması, HWID sıfırlama, silme ve bakım modu, oturumu hemen bir sonraki heartbeat'te sonlandırır
-* Yalnızca şifreli bir yanıt cevap sayılır. Art arda `maxHeartbeatFailures` heartbeat (varsayılan 3) hiç şifreli cevap alamazsa istemci oturumu kendisi sonlandırır:
-  * nedenler: yanıt gelmemesi, düz bir ret veya sahte bir düz "success";
+* Yalnızca şifreli ve başarılı bir yanıt cevap sayılır. Art arda `maxHeartbeatFailures` heartbeat (varsayılan 3) böyle bir cevap alamazsa istemci oturumu kendisi sonlandırır:
+  * nedenler: yanıt gelmemesi, düz bir ret, sahte bir düz "success" veya istemcinin tanımadığı şifreli bir hata (1.5.1 sürümünden beri);
   * kod `NETWORK_LOST` olur, sunucu saati reddetmeyi sürdürdüyse `CLOCK_SKEW` olur;
   * HTTP 429 için ayrı bir sınır vardır: `maxRateLimitedBeats` (10)
 
@@ -211,7 +215,7 @@ const client = new PwfClient({
     baseUrl: 'https://pwfauth.com',
     hardwareId: myOwnFingerprint,   // default: getHardwareId()
     timeoutMs: 15000,
-    maxHeartbeatFailures: 3,        // beats without an encrypted answer before NETWORK_LOST
+    maxHeartbeatFailures: 3,        // beats without an encrypted success before NETWORK_LOST
     maxRateLimitedBeats: 10,        // separate budget for HTTP 429
     autoCorrectClock: true,         // repair a wrong system clock from the server's time
     maxClockDriftSeconds: 300,      // must match the server

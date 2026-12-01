@@ -55,9 +55,10 @@ export const PwfErrorCodes = Object.freeze({
     CRYPTO_ERROR: 'CRYPTO_ERROR',
 
     /**
-     * Raised by the client itself, never by the server: the heartbeat could not reach
-     * the license server for `maxHeartbeatFailures` beats in a row. Without this, blocking
-     * the license domain in a firewall would keep a revoked application running forever.
+     * Raised by the client itself, never by the server: the license server did not confirm
+     * the session for `maxHeartbeatFailures` beats in a row (no reply, a reply that cannot be
+     * trusted, or a failure this client does not know). Without this, blocking the license
+     * domain in a firewall would keep a revoked application running forever
      */
     NETWORK_LOST: 'NETWORK_LOST',
 

@@ -11,14 +11,15 @@ the current key and reads the same machine id on every Windows PC (below, under 
 1.4.0 adds what the Python and .NET clients have: `https://pwfauth.net` on networks that block
 the name, the Support ID, user variables, add-ons and protected files. 1.5.0 checks the second
 version of signed replies (PWF-REPLY-V2), which also covers the query string, the `Authorization`
-header and the app secret. npm registry publication of 1.5.0 is pending. A plain `npm install pwfauth` may still install an older release. Install
+header and the app secret. 1.5.1 refuses a reply larger than any reply the server sends, and a
+heartbeat failure it does not know no longer keeps the session alive. npm registry publication of 1.5.1 is pending. A plain `npm install pwfauth` may still install an older release. Install
 the official GitHub package and keep the generated lockfile:
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.0/pwfauth-1.5.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.1/pwfauth-1.5.1.tgz
 ```
 
-Package SHA-256: `edcb9f3fb419015c9d419098a5660a005da6d9139e34db4ee2417fee7fd247a2`
+Package SHA-256: `49ef3a12cf71847ab0ae363c6264357d1d5628bc897f18d5b071fff8a83b34ff`
 
 
 ## Server authentication update
@@ -57,6 +58,14 @@ Ships TypeScript definitions
 > **Server-side only.** The app secret must never reach a browser. Anyone holding it can
 > call the API as your application, so do not bundle this into front-end code. See
 > [Security](#security) below
+
+## What's new in 1.5.1
+
+A reply over 4 MB is refused with `PwfSecurityError` (24 MB for `getResource()`, whose file travels inside the
+reply), from its Content-Length before a byte is read or as soon as it streams past the limit. The signature covers
+the whole body, so it can only be checked once the body is in, and a reply forged on the way could fill the memory
+first. The heartbeat now counts only a success as an answer: an encrypted failure this client does not know is a
+beat without an answer, and `maxHeartbeatFailures` in a row end the session with `NETWORK_LOST`. The API is the same
 
 ## What's new in 1.5.0
 
@@ -144,9 +153,10 @@ client.startHeartbeat();                 // keeps the session alive AND enforces
   nothing but also never learns it was revoked
 * Every beat re-checks the license: ban, pause, expiry, HWID reset, deletion and
   maintenance mode all end the session on the very next beat
-* Only an encrypted reply counts as an answer. If `maxHeartbeatFailures` beats in a row
+* Only an encrypted success counts as an answer. If `maxHeartbeatFailures` beats in a row
   (3 by default) get none, the client ends the session itself:
-  * the causes are no reply, a plain refusal, or a forged plain "success";
+  * the causes are no reply, a plain refusal, a forged plain "success", or an encrypted
+    failure the client does not know (since 1.5.1);
   * the code is `NETWORK_LOST`, or `CLOCK_SKEW` when the server kept rejecting the clock;
   * HTTP 429 has its own budget, `maxRateLimitedBeats` (10)
 
@@ -263,7 +273,7 @@ const client = new PwfClient({
     baseUrl: 'https://pwfauth.com',
     hardwareId: myOwnFingerprint,   // default: getHardwareId()
     timeoutMs: 15000,
-    maxHeartbeatFailures: 3,        // beats without an encrypted answer before NETWORK_LOST
+    maxHeartbeatFailures: 3,        // beats without an encrypted success before NETWORK_LOST
     maxRateLimitedBeats: 10,        // separate budget for HTTP 429
     autoCorrectClock: true,         // repair a wrong system clock from the server's time
     maxClockDriftSeconds: 300,      // must match the server

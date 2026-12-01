@@ -149,25 +149,23 @@ test('an unreachable server ends the session with NETWORK_LOST', async () => {
     });
 });
 
-test('a transient non-session error keeps the loop alive', async () => {
+test('an encrypted failure the client does not know is not an answer (1.5.1)', async () => {
     let beats = 0;
     await withServer(({ path }) => {
         if (path === '/api/auth/login.php') return { json: okLogin };
         beats++;
-        // Not a session-ending code — the client must keep beating.
+        // Not a session-ending code: up to 1.5.0 it started every count over and the loop went on for good
         return { json: { success: false, error_code: 'SOME_TRANSIENT_THING', message: 'later' } };
     }, async ({ baseUrl }) => {
         const c = new PwfClient({ appSecret: SECRET, baseUrl, hardwareId: 'H1' });
         await c.login('K');
         c.heartbeatIntervalSeconds = 0.03;
-        let ended = false;
-        c.once('sessionEnded', () => { ended = true; });
+        const ended = new Promise((r) => c.once('sessionEnded', r));
         c.startHeartbeat();
-        await new Promise((r) => setTimeout(r, 250));
-        c.stopHeartbeat();
-        assert.equal(ended, false, 'unknown codes must not end the session');
-        assert.ok(beats >= 2, `expected repeated beats, saw ${beats}`);
-        assert.equal(c.isSignedIn, true);
+        const e = await ended;
+        assert.equal(e.errorCode, PwfErrorCodes.NETWORK_LOST);
+        assert.equal(beats, 3, 'maxHeartbeatFailures (3) beats in a row without a success');
+        assert.equal(c.isSignedIn, false);
     });
 });
 

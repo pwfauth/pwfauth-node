@@ -6,7 +6,7 @@ import { PwfError, PwfHttpError, PwfRefusedError, PwfSecurityError } from './err
 import { endsSession, PwfErrorCodes } from './errorCodes.js';
 import { getHardwareId, getPreviousHardwareId } from './hardwareId.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 
 const SNIPPET = 200;
 const TOO_MANY_REQUESTS = 429;
@@ -24,6 +24,12 @@ const PRIMARY_ORIGIN = 'https://pwfauth.com';
 const BACKUP_ORIGIN = 'https://pwfauth.net';
 /** How long to wait before the second try of a request that got no reply (ms) */
 const RETRY_DELAY_MS = 300;
+// 1.5.1: the most a reply may weigh. Every reply is a few KB; a protected file is base64 inside the sealed reply,
+// which is base64 again, so the 10 MB the server keeps at most comes to about 18 MB. The C++ client's limits
+const MAX_REPLY_BYTES = 4 * 1024 * 1024;
+const RESOURCE_PATH = '/api/auth/resource.php';
+const MAX_RESOURCE_REPLY_BYTES = 24 * 1024 * 1024;
+const TOO_LARGE_MESSAGE = "The license server's reply is too large, so it cannot be trusted";
 const NO_ADDONS = Object.freeze([]);
 
 /**
@@ -171,6 +177,35 @@ function unreachable(cause, timedOut) {
         : `Cannot reach the license server: ${cause?.cause?.message ?? cause?.message ?? cause}`, '', { cause });
 }
 
+/**
+ * The reply's bytes, refused with PwfSecurityError past `limit`: from its Content-Length before a byte is read, else
+ * as soon as it streams past it, and `abort` closes the connection so the rest is never downloaded. The signature
+ * covers the whole body, so it can only be checked once the body is in: without a limit a reply forged on the way
+ * could fill the memory first
+ */
+async function readCapped(response, limit, abort) {
+    const tooLarge = () => {
+        abort();
+        return new PwfSecurityError(TOO_LARGE_MESSAGE);
+    };
+    if (Number(response.headers?.get?.('content-length')) > limit) throw tooLarge();
+    const stream = response.body;
+    if (!stream || typeof stream[Symbol.asyncIterator] !== 'function') {
+        // A fetch whose reply has no readable body (some test doubles): all of it, then the same check
+        const all = Buffer.from(await response.arrayBuffer());
+        if (all.length > limit) throw tooLarge();
+        return all;
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of stream) {
+        size += chunk.byteLength;
+        if (size > limit) throw tooLarge();
+        chunks.push(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+    }
+    return Buffer.concat(chunks, size);
+}
+
 let deprecationWarned = false;
 
 /**
@@ -207,7 +242,7 @@ export class PwfClient extends EventEmitter {
      *        {@link getHardwareId} is read when a call first sends the id
      * @param {number} [secretOrOptions.timeoutMs=15000]
      * @param {number} [secretOrOptions.maxHeartbeatFailures=3] Beats in a row without an
-     *        encrypted answer (no reply, or only a plain refusal) before NETWORK_LOST.
+     *        encrypted success (no reply, a plain refusal, a failure this client does not know) before NETWORK_LOST
      * @param {number} [secretOrOptions.maxRateLimitedBeats=10] Separate budget for HTTP 429.
      * @param {boolean} [secretOrOptions.autoCorrectClock=true] Repair a wrong system clock
      *        from the server's time and retry once.
@@ -372,10 +407,11 @@ export class PwfClient extends EventEmitter {
      *
      * It keeps the session alive AND obeys the kill switch: a ban, pause, expiry, HWID
      * reset, revoke or maintenance window emits `sessionEnded` on the next beat. So does
-     * losing the server: only an encrypted reply counts as an answer, and
-     * `maxHeartbeatFailures` beats in a row without one — no reply, a forged plain
-     * "success", or a plain refusal — end the session with NETWORK_LOST, or CLOCK_SKEW
-     * when the server kept rejecting this computer's clock. Calling it twice is a no-op.
+     * losing the server: only an encrypted success counts as an answer, and
+     * `maxHeartbeatFailures` beats in a row without one (no reply, a forged plain
+     * "success", a plain refusal or a failure this client does not know) end the session
+     * with NETWORK_LOST, or CLOCK_SKEW when the server kept rejecting this computer's clock.
+     * Calling it twice is a no-op
      */
     startHeartbeat() {
         if (!this.isSignedIn) throw new PwfError('No open session — call login() first.');
@@ -406,13 +442,12 @@ export class PwfClient extends EventEmitter {
     async #beat(loop) {
         if (this.#loop !== loop || !this.isSignedIn) return;
 
-        // After signature verification, require an encrypted session reply.
-        // A signed plain refusal cannot confirm that the session is active. Every other outcome is an unanswered beat: no reply, a reply that fails
-        // verification, a forged plain "success" (PwfSecurityError), and plain refusals,
-        // which the server sends when it cannot verify the request at all. The commonest of
-        // those is its replay check rejecting a clock more than five minutes off; treating
-        // it as transient (as 1.0.0 did) let an app whose clock was moved run forever,
-        // deaf to bans.
+        // Only an encrypted success confirms the session. Every other outcome is a beat without an answer: no reply,
+        // a reply that fails verification or is too large, a forged plain "success" (PwfSecurityError), a plain
+        // refusal (the server sends those when it cannot verify the request at all) and, since 1.5.1, an encrypted
+        // failure this client does not know. The commonest plain refusal is the replay check rejecting a clock more
+        // than five minutes off; treating it as transient (as 1.0.0 did) let an app whose clock was moved run
+        // forever, deaf to bans
         let beat = null;
         let error = null;
         try {
@@ -463,19 +498,36 @@ export class PwfClient extends EventEmitter {
             return;
         }
 
-        // Encrypted: the server is reachable and the clock is fine. Every count starts over —
-        // and neither kind of failure ever resets the other, so alternating them cannot keep
-        // the loop alive either.
-        loop.unanswered = loop.plainRefusals = loop.clockRefusals = loop.rateLimited = 0;
+        // Encrypted: the server is reachable and the clock is fine
+        loop.plainRefusals = loop.clockRefusals = 0;
 
-        if (!beat.success && endsSession(beat.errorCode)) {
-            this.#endSession(beat.errorCode, beat.message ?? 'Your session has ended.');
+        if (!beat.success) {
+            if (endsSession(beat.errorCode)) {
+                this.#endSession(beat.errorCode, beat.message ?? 'Your session has ended.');
+                return;
+            }
+            // 1.5.1: a failure this client does not know (a code added later, a server error) is not an answer. Up
+            // to 1.5.0 it started every count over, so a server that never confirmed the session again left the app
+            // running for good. A rate limit keeps its own, larger budget, and neither count resets the other, so
+            // alternating them cannot keep the loop alive either
+            if (beat.statusCode === TOO_MANY_REQUESTS || beat.errorCode === PwfErrorCodes.RATE_LIMITED) {
+                if (++loop.rateLimited >= this.#options.maxRateLimitedBeats) {
+                    this.#endSession(PwfErrorCodes.NETWORK_LOST, NETWORK_LOST_MESSAGE);
+                    return;
+                }
+            } else if (++loop.unanswered >= this.#options.maxHeartbeatFailures) {
+                this.#endUnanswered(loop);
+                return;
+            }
+            this.#scheduleBeat(loop);
             return;
         }
-        // Success, or an unknown encrypted failure (transient): keep beating. The next beat is
-        // set before any listener runs, so a listener that throws cannot stop the kill switch
+
+        // A success: every count starts over. The next beat is set before any listener runs, so a listener that
+        // throws cannot stop the kill switch
+        loop.unanswered = loop.rateLimited = 0;
         this.#scheduleBeat(loop);
-        if (beat.success && Array.isArray(beat.data.addons)) this.#takeAddons(addonsFrom(beat.data.addons));
+        if (Array.isArray(beat.data.addons)) this.#takeAddons(addonsFrom(beat.data.addons));
     }
 
     #takeAddons(fresh) {
@@ -908,8 +960,10 @@ export class PwfClient extends EventEmitter {
                 }
                 if (!next) {
                     try {
-                        body = Buffer.from(await response.arrayBuffer());
+                        const limit = path.split('?')[0] === RESOURCE_PATH ? MAX_RESOURCE_REPLY_BYTES : MAX_REPLY_BYTES;
+                        body = await readCapped(response, limit, () => controller.abort());
                     } catch (cause) {
+                        if (cause instanceof PwfSecurityError) throw cause;   // too large: not a dropped reply
                         if (opts.signal?.aborted) throw cause;
                         // The reply dropped while it was read: the server may have acted on it, so the
                         // request is not sent again

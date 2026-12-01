@@ -5,13 +5,13 @@
 
 ## 立即安装此安全版本
 
-1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.4.0 补上了 Python 和 .NET 客户端已有的功能：在屏蔽该域名的网络上改用 `https://pwfauth.net`、Support ID、用户变量、附加内容和受保护的文件。1.5.0 校验第二版签名回复（PWF-REPLY-V2），它还覆盖查询字符串、`Authorization` 请求头和应用密钥。1.5.0 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
+1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.4.0 补上了 Python 和 .NET 客户端已有的功能：在屏蔽该域名的网络上改用 `https://pwfauth.net`、Support ID、用户变量、附加内容和受保护的文件。1.5.0 校验第二版签名回复（PWF-REPLY-V2），它还覆盖查询字符串、`Authorization` 请求头和应用密钥。1.5.1 会拒绝比服务器发出的任何回复都大的回复，心跳遇到不认识的失败时也不再让会话保持有效。1.5.1 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.0/pwfauth-1.5.0.tgz
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.1/pwfauth-1.5.1.tgz
 ```
 
-包的 SHA-256：`edcb9f3fb419015c9d419098a5660a005da6d9139e34db4ee2417fee7fd247a2`
+包的 SHA-256：`49ef3a12cf71847ab0ae363c6264357d1d5628bc897f18d5b071fff8a83b34ff`
 
 
 ## 服务器认证更新
@@ -32,6 +32,10 @@ npm install pwfauth
 需要 Node 18+。零依赖，完全基于运行时自带的 `fetch` 和 `crypto`，并附带 TypeScript 类型定义
 
 > **仅限服务器端使用。** 应用密钥绝不能出现在浏览器中。任何持有它的人都能以你的应用身份调用 API，所以不要把本包打包进前端代码。详见下文 [安全](#security)
+
+## 1.5.1 新特性
+
+超过 4 MB 的回复会以 `PwfSecurityError` 被拒绝（`getResource()` 的上限为 24 MB，因为文件就在回复里）：在读取任何字节之前先看 Content-Length，否则在数据流超过上限的那一刻拒绝。签名覆盖整个响应体，只能在响应体全部到达后校验，所以途中伪造的回复可能先把内存占满。心跳现在只把成功当作答复：客户端不认识的加密失败算作一次没有答复的心跳，连续 `maxHeartbeatFailures` 次即以 `NETWORK_LOST` 结束会话。API 没有变化
 
 ## 1.5.0 新特性
 
@@ -100,8 +104,8 @@ client.startHeartbeat();                 // keeps the session alive AND enforces
 
 * 服务器会丢弃停止心跳的会话，所以从不发送心跳的客户端虽然不会损失什么，却也永远不会得知自己已被吊销
 * 每次心跳都会重新检查许可证：封禁、暂停、过期、HWID 重置、删除以及维护模式，都会在下一次心跳时立即结束会话
-* 只有加密的响应才算作答复。如果连续 `maxHeartbeatFailures` 次心跳（默认 3 次）都没有得到加密答复，客户端会自行结束会话：
-  * 原因包括没有响应、普通的拒绝响应，或伪造的普通 "success"；
+* 只有加密的成功响应才算作答复。如果连续 `maxHeartbeatFailures` 次心跳（默认 3 次）都没有得到这样的答复，客户端会自行结束会话：
+  * 原因包括没有响应、普通的拒绝响应、伪造的普通 "success"，或客户端不认识的加密失败（自 1.5.1 起）；
   * 错误码为 `NETWORK_LOST`，如果服务器一直拒绝该时钟，则为 `CLOCK_SKEW`；
   * HTTP 429 有单独的额度：`maxRateLimitedBeats`（10）
 
@@ -211,7 +215,7 @@ const client = new PwfClient({
     baseUrl: 'https://pwfauth.com',
     hardwareId: myOwnFingerprint,   // default: getHardwareId()
     timeoutMs: 15000,
-    maxHeartbeatFailures: 3,        // beats without an encrypted answer before NETWORK_LOST
+    maxHeartbeatFailures: 3,        // beats without an encrypted success before NETWORK_LOST
     maxRateLimitedBeats: 10,        // separate budget for HTTP 429
     autoCorrectClock: true,         // repair a wrong system clock from the server's time
     maxClockDriftSeconds: 300,      // must match the server

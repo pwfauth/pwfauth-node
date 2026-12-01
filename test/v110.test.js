@@ -259,7 +259,7 @@ test('a User-Agent with the version goes on every request', async () => {
     await withServer(() => ({ json: { success: true } }), async ({ baseUrl, seen }) => {
         await client(baseUrl).getAppInfo();
         assert.equal(seen[0].headers['user-agent'], `pwfauth-node/${VERSION} (+https://pwfauth.com)`);
-        assert.equal(VERSION, '1.5.0');
+        assert.equal(VERSION, '1.5.1');
     });
 });
 

@@ -11,8 +11,9 @@ export interface PwfClientOptions {
     /** @default 15000 */
     timeoutMs?: number;
     /**
-     * Beats in a row without an encrypted answer (no reply, a plain refusal, a forged plain
-     * success) before the client ends the session with NETWORK_LOST or CLOCK_SKEW. @default 3
+     * Beats in a row without an encrypted success (no reply, a plain refusal, a forged plain
+     * success, a failure this client does not know) before the client ends the session with
+     * NETWORK_LOST or CLOCK_SKEW. @default 3
      */
     maxHeartbeatFailures?: number;
     /** Separate budget for beats answered with HTTP 429. @default 10 */
