@@ -3,24 +3,29 @@
 
 # PWF Auth for Node.js
 
-## Install this security release now
+Official client for [PWF Auth](https://pwfauth.com): license keys, user accounts,
+hardware-ID binding, encrypted sessions with a server-side kill switch, self-service
+device moves, accounts that run on license keys, free trials, remote content, and OTA
+update checks
 
-1.2.0 pins the key the server signed with before and cannot talk to the current server:
-every reply fails with `PwfSecurityError` "Missing or invalid server signature". 1.3.0 pins
-the current key and reads the same machine id on every Windows PC (below, under Hardware ID).
-1.4.0 adds what the Python and .NET clients have: `https://pwfauth.net` on networks that block
-the name, the Support ID, user variables, add-ons and protected files. 1.5.0 checks the second
-version of signed replies (PWF-REPLY-V2), which also covers the query string, the `Authorization`
-header and the app secret. 1.5.1 refuses a reply larger than any reply the server sends, and a
-heartbeat failure it does not know no longer keeps the session alive. npm registry publication of 1.5.1 is pending. A plain `npm install pwfauth` may still install an older release. Install
-the official GitHub package and keep the generated lockfile:
+## Install from npm
+
+Run this command in your project directory to install or upgrade the [official npm package](https://www.npmjs.com/package/pwfauth).
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.1/pwfauth-1.5.1.tgz
+npm install pwfauth
 ```
 
-Package SHA-256: `49ef3a12cf71847ab0ae363c6264357d1d5628bc897f18d5b071fff8a83b34ff`
+Commit `package.json` and `package-lock.json` together. Run `npm ls pwfauth` to check the installed version. See the [Node.js guide](https://pwfauth.com/docs/sdk-node) for a complete example.
 
+Node 18+. Zero dependencies, built on the runtime's own `fetch` and `crypto`.
+Ships TypeScript definitions
+
+> **Server-side only.** The app secret must never reach a browser. Anyone holding it can
+> call the API as your application, so do not bundle this into front-end code. See
+> [Security](#security) below
+
+If you use 1.2.0, upgrade before connecting to PWF Auth. That version uses an outdated signing key and rejects replies from the current server.
 
 ## Server authentication update
 
@@ -42,22 +47,9 @@ This addresses server emulation. It does not prevent an attacker who controls th
 client machine from modifying the application itself. Keep authoritative valuable
 operations on the server and keep real app secrets out of public repositories
 
+## What's new in 1.5.2
 
-Official client for [PWF Auth](https://pwfauth.com): license keys, user accounts,
-hardware-ID binding, encrypted sessions with a server-side kill switch, self-service
-device moves, accounts that run on license keys, free trials, remote content, and OTA
-update checks
-
-```bash
-npm install pwfauth
-```
-
-Node 18+. Zero dependencies, built on the runtime's own `fetch` and `crypto`.
-Ships TypeScript definitions
-
-> **Server-side only.** The app secret must never reach a browser. Anyone holding it can
-> call the API as your application, so do not bundle this into front-end code. See
-> [Security](#security) below
+This release updates the installation instructions in all four languages. The SDK behaves the same as 1.5.1.
 
 ## What's new in 1.5.1
 

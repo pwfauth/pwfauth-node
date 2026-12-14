@@ -83,8 +83,8 @@ async function runBeats(beat, options = {}, waitMs = 3000) {
     });
 }
 
-test('VERSION is 1.5.1', () => {
-    assert.equal(VERSION, '1.5.1');
+test('VERSION is 1.5.2', () => {
+    assert.equal(VERSION, '1.5.2');
 });
 
 // ── the size limit ──

@@ -6,7 +6,7 @@ import { PwfError, PwfHttpError, PwfRefusedError, PwfSecurityError } from './err
 import { endsSession, PwfErrorCodes } from './errorCodes.js';
 import { getHardwareId, getPreviousHardwareId } from './hardwareId.js';
 
-export const VERSION = '1.5.1';
+export const VERSION = '1.5.2';
 
 const SNIPPET = 200;
 const TOO_MANY_REQUESTS = 429;

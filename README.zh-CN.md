@@ -3,16 +3,23 @@
 
 # PWF Auth Node.js 客户端
 
-## 立即安装此安全版本
+[PWF Auth](https://pwfauth.com) 官方客户端：许可证密钥、用户账户、硬件 ID（HWID）绑定、带服务器端远程停用（kill switch）的加密会话、自助迁移设备、基于许可证密钥的账户、免费试用、远程内容以及 OTA 更新检查
 
-1.2.0 固定（pin）的是服务器之前使用的签名密钥，无法与当前服务器通信：每个回复都会以 `PwfSecurityError`（"Missing or invalid server signature"）失败。1.3.0 固定了当前的密钥，并在每台 Windows 电脑上读取相同的机器 ID（见下文“硬件 ID”）。1.4.0 补上了 Python 和 .NET 客户端已有的功能：在屏蔽该域名的网络上改用 `https://pwfauth.net`、Support ID、用户变量、附加内容和受保护的文件。1.5.0 校验第二版签名回复（PWF-REPLY-V2），它还覆盖查询字符串、`Authorization` 请求头和应用密钥。1.5.1 会拒绝比服务器发出的任何回复都大的回复，心跳遇到不认识的失败时也不再让会话保持有效。1.5.1 版本尚未发布到 npm 仓库，直接执行 `npm install pwfauth` 可能仍会装上旧版本。请安装 GitHub 上的官方包，并保留生成的 lockfile：
+## 从 npm 安装
+
+在项目目录中运行以下命令，安装或更新 [npm 官方包](https://www.npmjs.com/package/pwfauth)。
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.1/pwfauth-1.5.1.tgz
+npm install pwfauth
 ```
 
-包的 SHA-256：`49ef3a12cf71847ab0ae363c6264357d1d5628bc897f18d5b071fff8a83b34ff`
+将 `package.json` 和 `package-lock.json` 一起提交到代码仓库。运行 `npm ls pwfauth` 查看已安装的版本。完整示例见 [Node.js 指南](https://pwfauth.com/docs/sdk-node)。
 
+需要 Node 18+。零依赖，完全基于运行时自带的 `fetch` 和 `crypto`，并附带 TypeScript 类型定义
+
+> **仅限服务器端使用。** 应用密钥绝不能出现在浏览器中。任何持有它的人都能以你的应用身份调用 API，所以不要把本包打包进前端代码。详见下文 [安全](#security)
+
+如果你使用的是 1.2.0，请先升级再连接 PWF Auth。该版本使用旧的签名密钥，会拒绝当前服务器的响应。
 
 ## 服务器认证更新
 
@@ -22,16 +29,9 @@ SDK 只接受 `https://pwfauth.com`。默认传输层会校验 TLS 证书并拒�
 
 这一机制用于防范伪造服务器，但无法阻止已控制客户端机器的攻击者修改应用本身。请把真正有价值的关键操作放在服务器端，也不要把真实的应用密钥放进公开仓库
 
+## 1.5.2 更新说明
 
-[PWF Auth](https://pwfauth.com) 官方客户端：许可证密钥、用户账户、硬件 ID（HWID）绑定、带服务器端远程停用（kill switch）的加密会话、自助迁移设备、基于许可证密钥的账户、免费试用、远程内容以及 OTA 更新检查
-
-```bash
-npm install pwfauth
-```
-
-需要 Node 18+。零依赖，完全基于运行时自带的 `fetch` 和 `crypto`，并附带 TypeScript 类型定义
-
-> **仅限服务器端使用。** 应用密钥绝不能出现在浏览器中。任何持有它的人都能以你的应用身份调用 API，所以不要把本包打包进前端代码。详见下文 [安全](#security)
+本次更新修订了四种语言的安装说明。SDK 的行为与 1.5.1 相同。
 
 ## 1.5.1 新特性
 

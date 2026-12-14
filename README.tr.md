@@ -3,16 +3,23 @@
 
 # Node.js için PWF Auth
 
-## Bu güvenlik sürümünü hemen yükleyin
+[PWF Auth](https://pwfauth.com) için resmî istemci: lisans anahtarları, kullanıcı hesapları, donanım kimliği (HWID) bağlama, sunucu tarafında uzaktan durdurma (kill switch) içeren şifreli oturumlar, cihazı kendi kendine taşıma, lisans anahtarlarıyla çalışan hesaplar, ücretsiz denemeler, uzak içerik ve OTA güncelleme kontrolleri
 
-1.2.0, sunucunun önceki imza anahtarını sabitler (pinning) ve mevcut sunucuyla iletişim kuramaz: her yanıt `PwfSecurityError` ("Missing or invalid server signature") hatasıyla başarısız olur. 1.3.0 mevcut anahtarı sabitler ve her Windows bilgisayarda aynı makine kimliğini okur (aşağıda, Donanım kimliği bölümünde). 1.4.0, Python ve .NET istemcilerinde olanları ekler: adı engelleyen ağlarda `https://pwfauth.net`, Support ID, kullanıcı değişkenleri, eklentiler ve korumalı dosyalar. 1.5.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular; bu sürüm sorgu dizesini, `Authorization` başlığını ve uygulama gizli anahtarını da kapsar. 1.5.1, sunucunun gönderdiği her yanıttan büyük olan bir yanıtı reddeder ve tanımadığı bir heartbeat hatası artık oturumu açık tutmaz. 1.5.1 sürümünün npm kayıt defterinde yayımlanması henüz bekliyor, bu yüzden düz bir `npm install pwfauth` komutu hâlâ eski bir sürümü yükleyebilir. Resmî GitHub paketini yükleyin ve oluşturulan lockfile dosyasını saklayın:
+## npm üzerinden kurulum
+
+[Resmî npm paketini](https://www.npmjs.com/package/pwfauth) kurmak veya güncellemek için proje dizininde şu komutu çalıştırın.
 
 ```sh
-npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.5.1/pwfauth-1.5.1.tgz
+npm install pwfauth
 ```
 
-Paketin SHA-256 değeri: `49ef3a12cf71847ab0ae363c6264357d1d5628bc897f18d5b071fff8a83b34ff`
+`package.json` ve `package-lock.json` dosyalarını birlikte depoya kaydedin. Kurulu sürümü `npm ls pwfauth` ile kontrol edin. Tam bir örnek için [Node.js kılavuzuna](https://pwfauth.com/docs/sdk-node) bakın.
 
+Node 18+ gerekir. Hiçbir bağımlılığı yoktur: çalışma ortamının kendi `fetch` ve `crypto` modülleri üzerine kuruludur. TypeScript tanımlarıyla birlikte gelir
+
+> **Yalnızca sunucu tarafında kullanın.** Uygulama gizli anahtarı asla bir tarayıcıya ulaşmamalıdır. Bu anahtara sahip olan herkes API'yi sizin uygulamanız adına çağırabilir; bu yüzden paketi ön yüz (front-end) koduna dahil etmeyin. Aşağıdaki [Güvenlik](#security) bölümüne bakın
+
+1.2.0 kullanıyorsanız PWF Auth’a bağlanmadan önce sürümü güncelleyin. Bu sürüm eski bir imza anahtarı kullandığı için mevcut sunucunun yanıtlarını reddeder.
 
 ## Sunucu kimlik doğrulama güncellemesi
 
@@ -22,16 +29,9 @@ SDK yalnızca `https://pwfauth.com` adresini kabul eder. Varsayılan aktarım ka
 
 Bu önlem sunucu taklidine karşıdır. İstemci makinesini kontrol eden bir saldırganın uygulamanın kendisini değiştirmesini engellemez. Değerli işlemlerin asıl kararını sunucuda tutun ve gerçek uygulama gizli anahtarlarını herkese açık depolara koymayın
 
+## 1.5.2 sürümündeki yenilikler
 
-[PWF Auth](https://pwfauth.com) için resmî istemci: lisans anahtarları, kullanıcı hesapları, donanım kimliği (HWID) bağlama, sunucu tarafında uzaktan durdurma (kill switch) içeren şifreli oturumlar, cihazı kendi kendine taşıma, lisans anahtarlarıyla çalışan hesaplar, ücretsiz denemeler, uzak içerik ve OTA güncelleme kontrolleri
-
-```bash
-npm install pwfauth
-```
-
-Node 18+ gerekir. Hiçbir bağımlılığı yoktur: çalışma ortamının kendi `fetch` ve `crypto` modülleri üzerine kuruludur. TypeScript tanımlarıyla birlikte gelir
-
-> **Yalnızca sunucu tarafında kullanın.** Uygulama gizli anahtarı asla bir tarayıcıya ulaşmamalıdır. Bu anahtara sahip olan herkes API'yi sizin uygulamanız adına çağırabilir; bu yüzden paketi ön yüz (front-end) koduna dahil etmeyin. Aşağıdaki [Güvenlik](#security) bölümüne bakın
+Kurulum talimatları dört dilde güncellendi. SDK, 1.5.1 sürümüyle aynı şekilde çalışır.
 
 ## 1.5.1 sürümündeki yenilikler
 

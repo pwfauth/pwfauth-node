@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.2
+
+- Updated the installation instructions in all four README languages to use `npm install pwfauth`. The SDK works the same as 1.5.1.
+
 ## 1.5.1
 
 - A reply was read whole before its signature was checked, with no limit, so a reply forged on the way (it takes TLS
