@@ -5,6 +5,20 @@
 
 [PWF Auth](https://pwfauth.com) için resmî istemci: lisans anahtarları, kullanıcı hesapları, donanım kimliği (HWID) bağlama, sunucu tarafında uzaktan durdurma (kill switch) içeren şifreli oturumlar, cihazı kendi kendine taşıma, lisans anahtarlarıyla çalışan hesaplar, ücretsiz denemeler, uzak içerik ve OTA güncelleme kontrolleri
 
+## Müşteri parolasını sıfırlama (1.6.0)
+
+Kullanıcı adı ve müşteri portalında doğrulanmış e-posta ile kod isteyin. Tek kullanımlık kodu 15 dakika içinde yeni parolayla gönderin. İki adımlı doğrulama açıksa ikinci yöntem yerine üçüncü yöntemi kullanın. Altı haneyi metin olarak iletin. Ardından yeniden oturum açın.
+
+~~~sh
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.6.0/pwfauth-1.6.0.tgz
+~~~
+
+~~~text
+forgotPassword(username, email)
+resetPassword(code, newPassword)
+resetPasswordWithOtp(code, newPassword, otp)
+~~~
+
 ## npm üzerinden kurulum
 
 [Resmî npm paketini](https://www.npmjs.com/package/pwfauth) kurmak veya güncellemek için proje dizininde şu komutu çalıştırın.

@@ -8,6 +8,20 @@ hardware-ID binding, encrypted sessions with a server-side kill switch, self-ser
 device moves, accounts that run on license keys, free trials, remote content, and OTA
 update checks
 
+## Customer password recovery (1.6.0)
+
+Request a code with the username and the email verified in the customer portal. Show the same message for every accepted request. In a separate step, submit the single-use code within 15 minutes and a new password (10 to 72 bytes). Use the third method instead of the second when two-factor authentication is enabled. Pass the six digits as a string. After success, sign in again. Never log passwords or codes.
+
+~~~sh
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.6.0/pwfauth-1.6.0.tgz
+~~~
+
+~~~text
+forgotPassword(username, email)
+resetPassword(code, newPassword)
+resetPasswordWithOtp(code, newPassword, otp)
+~~~
+
 ## Install from npm
 
 Run this command in your project directory to install or upgrade the [official npm package](https://www.npmjs.com/package/pwfauth).

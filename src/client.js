@@ -6,7 +6,7 @@ import { PwfError, PwfHttpError, PwfRefusedError, PwfSecurityError } from './err
 import { endsSession, PwfErrorCodes } from './errorCodes.js';
 import { getHardwareId, getPreviousHardwareId } from './hardwareId.js';
 
-export const VERSION = '1.5.2';
+export const VERSION = '1.6.0';
 
 const SNIPPET = 200;
 const TOO_MANY_REQUESTS = 429;
@@ -826,6 +826,24 @@ export class PwfClient extends EventEmitter {
             this.#openSession(res);
         }
         return res;
+    }
+
+    /** Send a 15-minute code to the verified customer email. Success does not confirm delivery. */
+    async forgotPassword(username, email, opts = {}) {
+        if (!username || !email) throw new TypeError('Missing password recovery fields.');
+        return this.postPlain('/api/auth/forgot-password.php', { username, email }, opts);
+    }
+
+    /** Reset a customer password with the emailed code. Sign in again afterwards. */
+    async resetPassword(code, newPassword, opts = {}) {
+        if (!code || !newPassword) throw new TypeError('Missing password recovery fields.');
+        return this.postPlain('/api/auth/reset-password.php', { code, new_password: newPassword }, opts);
+    }
+
+    /** Also supply the six-digit authenticator code as text when two-step verification is on. */
+    async resetPasswordWithOtp(code, newPassword, otp, opts = {}) {
+        if (!code || !newPassword || !otp) throw new TypeError('Missing password recovery fields.');
+        return this.postPlain('/api/auth/reset-password.php', { code, new_password: newPassword, otp }, opts);
     }
 
     /**

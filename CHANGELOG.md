@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0
+
+- Added customer password recovery by verified email, including a separate method for accounts with an authenticator.
+
 ## 1.5.2
 
 - Updated the installation instructions in all four README languages to use `npm install pwfauth`. The SDK works the same as 1.5.1.

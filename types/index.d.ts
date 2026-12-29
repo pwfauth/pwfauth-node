@@ -158,6 +158,12 @@ export declare class PwfClient extends EventEmitter {
     /** Creates an account with an unused key: it takes the key's time and device limit, and the key is used up. */
     registerAccountWithKey(username: string, password: string, licenseKey: string, email?: string, opts?: RequestOptions): Promise<PwfResponse>;
     accountLogin(username: string, password: string, opts?: RequestOptions): Promise<PwfResponse>;
+    /** Send a 15-minute code to the verified customer email. Success does not confirm delivery. */
+    forgotPassword(username: string, email: string, opts?: RequestOptions): Promise<PwfResponse>;
+    /** Reset a customer password with the emailed code. Sign in again afterwards. */
+    resetPassword(code: string, newPassword: string, opts?: RequestOptions): Promise<PwfResponse>;
+    /** Also supply the six-digit authenticator code as text when two-step verification is on. */
+    resetPasswordWithOtp(code: string, newPassword: string, otp: string, opts?: RequestOptions): Promise<PwfResponse>;
     /** Also signs the account out on every device. */
     changeAccountPassword(username: string, currentPassword: string, newPassword: string, opts?: RequestOptions): Promise<PwfResponse>;
     /** Adds an unused key's time to an account: pass the username and password, or neither to use the accountLogin() session. */

@@ -5,6 +5,20 @@
 
 [PWF Auth](https://pwfauth.com) 官方客户端：许可证密钥、用户账户、硬件 ID（HWID）绑定、带服务器端远程停用（kill switch）的加密会话、自助迁移设备、基于许可证密钥的账户、免费试用、远程内容以及 OTA 更新检查
 
+## 重置客户密码 (1.6.0)
+
+使用用户名和在客户门户验证过的邮箱申请验证码。在 15 分钟内提交一次性验证码和新密码。启用双重验证时，请使用第三个方法代替第二个方法，并以字符串形式传入六位动态口令。成功后请重新登录。
+
+~~~sh
+npm install https://github.com/pwfauth/pwfauth-node/releases/download/v1.6.0/pwfauth-1.6.0.tgz
+~~~
+
+~~~text
+forgotPassword(username, email)
+resetPassword(code, newPassword)
+resetPasswordWithOtp(code, newPassword, otp)
+~~~
+
 ## 从 npm 安装
 
 在项目目录中运行以下命令，安装或更新 [npm 官方包](https://www.npmjs.com/package/pwfauth)。
